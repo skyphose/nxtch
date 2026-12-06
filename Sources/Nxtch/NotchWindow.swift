@@ -246,7 +246,7 @@ final class NotchController {
     /// Settings and the tab change how the panel behaves. Meter taps follow what's on screen.
     private func observeSettings() {
         settings.onChange = { [weak self] in self?.applySettings() }
-        vm.tabChanged = { [weak self] in self?.updateMeterScope() }
+        vm.tabChanged = { [weak self] in self?.updateMeterScopeSoon() }
         applySettings()
     }
 
@@ -341,6 +341,16 @@ final class NotchController {
 
     var isOpen: Bool { vm.isOpen }
     var openChanged: (@MainActor () -> Void)?
+
+    /// Moving the meters' audio taps takes 10 to 160 ms of the main thread (measured: usually
+    /// about 20, sometimes far more), and opening, closing or switching tabs is exactly when
+    /// the notch starts to animate. So the animation goes first and the taps follow once it has
+    /// settled. Until then the meters that just appeared sit flat. Volume taps aren't touched.
+    private var scopeWork: DispatchWorkItem?
+    private func updateMeterScopeSoon() {
+        scopeWork?.cancel()
+        scopeWork = after(0.35) { [weak self] in self?.scopeWork = nil; self?.updateMeterScope() }
+    }
 
     private func updateMeterScope() {
         if !settings.showMeters {
@@ -587,7 +597,7 @@ final class NotchController {
         setIgnoresMouse(!(open && hits(openShapeRect, NSEvent.mouseLocation)))
         watchClicks(open)
         escape?.set(code: open ? kVK_Escape : nil)
-        updateMeterScope()
+        updateMeterScopeSoon()
         openChanged?()
         // On one Mac the panel drew a state behind: shut while open, open after closing. Not
         // reproduced, so this is a guess: push the change to the screen now and once it settles.

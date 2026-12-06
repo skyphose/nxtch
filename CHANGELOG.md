@@ -9,6 +9,7 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
 - a late line from a helper that was already stopped is ignored.
 - a meter bar that moved less than 0.3 pt isnt redrawn, and a tick where none moved does nothing. on my mac the difference is inside the noise: 0.8 to 1.0 mW with a stream playing, before and after.
 - the now-playing helper no longer links appkit, which it never used. 4.1 MB, from 4.3.
+- the notch starts moving sooner when it opens, closes or changes tab. the meters' audio taps were moved in that same instant, 10 to 160 ms on the thread that draws. now the animation goes first and the taps follow 0.35 s later. the cost: meters that just appeared sit flat for that long.
 
 ## 0.6.8 - 2026-11-20
 
