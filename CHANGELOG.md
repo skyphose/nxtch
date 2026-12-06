@@ -4,9 +4,9 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
 
 ## 0.6.9 - 2026-12-06
 
-an update check you have to turn on, and a notch that opens without waiting.
+a check for updates button that only asks when you press it, and a notch that opens without waiting.
 
-- check for updates, and only if you ask. its a switch in the gear menu and the about window, off until you turn it on. off, nxtch makes no request at all, as before. on, it asks `api.github.com` for the latest version number: when you turn it on, at most once a day after, and when you press check now. no cookie, no identifier, a user agent that is just `nxtch`. it never downloads or installs: a newer version is a line of text and a link to the releases page. turning it off forgets what it saw. until now nxtch had no network code at all. now it has one file of it, `Updates.swift`, and `build.sh` refuses any other.
+- a check for updates button in the about window. nxtch still never checks on its own: no switch, no schedule, nothing in the background. each press asks `api.github.com` for the latest version number, once, and the words under the button say so. no cookie, no identifier, a user agent that is just `nxtch`. it never downloads or installs: a newer version is a line of text and a link to the releases page. nothing is saved, not even that you checked. until now nxtch had no network code at all. now it has one file of it, `Updates.swift`, and `build.sh` refuses any other.
 - a song's cover is unpacked off the main thread. a cover arrives as a few hundred KB of text, and reading and decoding it used to share the thread that draws the notch.
 - a report from the now-playing helper that changes nothing no longer redraws anything.
 - a late line from a helper that was already stopped is ignored.

@@ -182,10 +182,12 @@ private struct OpenContent: View {
                     Picker("Clipboard Shortcut", selection: $settings.clipboardShortcut) {
                         ForEach(ClipboardShortcut.allCases) { Text($0.title).tag($0) }
                     }
-                    // Opt-in, off by default: nothing goes online until this is turned on.
-                    Toggle("Check for Updates", isOn: $updates.enabled)
+                    // Opens the About window, where the button that asks GitHub sits beside the
+                    // words that say so. Choosing this item sends nothing.
                     if let v = updates.available {
                         Button("Version \(v) Available…") { NSWorkspace.shared.open(About.releases) }
+                    } else {
+                        Button("Check for Updates…") { About.show() }
                     }
                     Divider()
                     Button("About nxtch") { About.show() }

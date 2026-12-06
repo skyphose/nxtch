@@ -391,6 +391,21 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertNil(UpdateChecker.version(inResponse: Data(count: UpdateChecker.maxBytes + 1), status: 200))
     }
 
+    /// Nothing may ask on its own: the only caller of checkOnce() is the About window's button.
+    func testOnlyTheAboutButtonAsks() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Nxtch")
+        var callers: [String] = []
+        for file in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for line in text.components(separatedBy: "\n") where line.contains("checkOnce()") && !line.contains("func checkOnce()") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                callers.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+        XCTAssertEqual(callers.count, 1, "\(callers)")
+        XCTAssertTrue(callers.first?.hasPrefix("About.swift: Button(\"Check for Updates\")") == true, "\(callers)")
+    }
+
     func testTheAddressIsGitHubsApiForThisRepoOnly() {
         XCTAssertEqual(UpdateChecker.endpoint.absoluteString, "https://api.github.com/repos/skyphose/nxtch/releases/latest")
     }

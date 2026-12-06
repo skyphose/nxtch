@@ -55,11 +55,11 @@ if grep -nE '@(State|FocusState|Observable|Entry|Previewable)\b|#Preview' Source
   echo "build.sh: the lines above use a SwiftUI macro, which only builds with full Xcode. Use a property wrapper (@StateObject, @ObservedObject) or plain state instead." >&2
   exit 1
 fi
-# nxtch goes online in exactly one place: the opt-in update check in Updates.swift, off until the
-# user turns it on. No other file may use a networking API, so "it never goes online unless you
-# turn that on" stays something you can check by reading one file.
+# nxtch goes online in exactly one place: the Check for Updates button, in Updates.swift, once
+# per press and never on its own. No other file may use a networking API, so "it never goes
+# online unless you press that button" stays something you can check by reading one file.
 if grep -nE 'URLSession|URLRequest|NSURLConnection|NSURLDownload|NWConnection|NWListener|CFHTTP|CFStream|CFSocket|import Network|import WebKit|WKWebView|contentsOf: *URL\(string|String\(contentsOf: *URL\(string' Sources/Nxtch/*.swift | grep -v '^Sources/Nxtch/Updates.swift:'; then
-  echo "build.sh: the lines above use a networking API outside Updates.swift. nxtch only goes online for the opt-in update check." >&2
+  echo "build.sh: the lines above use a networking API outside Updates.swift. nxtch only goes online when Check for Updates is pressed." >&2
   exit 1
 fi
 if grep -nE 'NSURL|CFURL.*http|socket\(|connect\(|getaddrinfo|CFNetwork|nw_' Helper/NowPlayingHelper.m | grep -v 'fileURLWithPath'; then

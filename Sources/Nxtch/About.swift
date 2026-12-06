@@ -2,9 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The About window: the icon, the installed version, the way to updates, and who made it.
-/// Update checks are opt-in and off until turned on here or in the gear menu (see Updates.swift,
-/// the only file that goes online). Off, this window is a reminder and a link that opens the
-/// releases page in your browser.
+/// nxtch never checks for updates on its own. The Check for Updates button here asks GitHub
+/// once per press and says so (see Updates.swift, the only file that goes online).
 @MainActor
 enum About {
     static let repo = URL(string: "https://github.com/skyphose/nxtch")!
@@ -44,16 +43,14 @@ enum About {
 private struct AboutView: View {
     @ObservedObject var updates = UpdateChecker.shared
 
-    /// One line on where the check stands.
+    /// One line on what the last press found.
     private var statusLine: String {
-        func at(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
         switch updates.status {
-        case .off: return "nxtch doesn't go online unless you turn this on."
-        case .notYet: return "On. Not checked yet."
-        case .checking: return "Checking…"
-        case .upToDate(let d): return "You have the latest version. Checked \(at(d))."
-        case .available(let v, let d): return "Version \(v) is out. Checked \(at(d))."
-        case .failed(let d): return "Couldn't reach GitHub at \(at(d)). It tries again within the hour."
+        case .notAsked: return "nxtch never checks on its own."
+        case .checking: return "Asking GitHub…"
+        case .upToDate: return "You have the latest version."
+        case .available(let v): return "Version \(v) is out."
+        case .failed: return "Couldn't reach GitHub. Press again to retry."
         }
     }
 
@@ -74,25 +71,18 @@ private struct AboutView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
 
-            // Opt-in: off until this switch is turned on. The small print says exactly what on does.
+            // One press, one request. The words under the button say what pressing it does.
             VStack(spacing: 6) {
-                Toggle("Check for updates", isOn: $updates.enabled)
-                    .toggleStyle(.switch).controlSize(.small)
-                    .font(.system(size: 12))
+                Button("Check for Updates") { updates.checkOnce() }
+                    .controlSize(.small)
+                    .disabled(updates.status == .checking)
                 Text(statusLine)
                     .font(.system(size: 11)).foregroundStyle(updates.available != nil ? .primary : .secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    if updates.enabled {
-                        Button("Check Now") { updates.check() }
-                            .buttonStyle(.link).disabled(updates.status == .checking)
-                    }
-                    Button(updates.available != nil ? "Get it on GitHub" : "Latest release on GitHub") { NSWorkspace.shared.open(About.releases) }
-                        .buttonStyle(.link)
-                }
-                .font(.system(size: 12))
-                Text("Off by default. On, nxtch asks api.github.com for the latest version number once a day: no cookies, no identifiers. It never downloads or installs anything.")
+                Button(updates.available != nil ? "Get it on GitHub" : "Latest release on GitHub") { NSWorkspace.shared.open(About.releases) }
+                    .buttonStyle(.link).font(.system(size: 12))
+                Text("Pressing Check for Updates asks api.github.com for the latest version number, once: no cookies, no identifiers. Nothing is downloaded, installed or remembered.")
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
