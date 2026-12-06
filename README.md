@@ -11,7 +11,7 @@ i wanted four small things on my mac: a volume knob per app, a place to park a f
 | a shelf | drop anything on the notch, drag it out and the original moves there | conversion, renaming, sync |
 | clipboard history | text, images and files. ⌃⌥V to search, return to paste | rich text, snippets, sync |
 
-all four live in one app: a 0.7 MB binary, one process, apple frameworks only, no network. with the notch closed and nothing playing it uses under 0.1% cpu and about 14 MB of memory. with audio playing, 0.7 - 1.3%, or about 0.5% with level meters off. those are from my macbook.
+all four live in one app: a 0.7 MB binary, one process, apple frameworks only. it never goes online unless you turn on the update check, which is off until you do (see [updates](#updates)). with the notch closed and nothing playing it uses under 0.1% cpu and about 14 MB of memory. with audio playing, 0.7 - 1.3%, or about 0.5% with level meters off. those are from my macbook.
 
 <img src="Resources/screenshots/closed.png" width="328" alt="the closed notch: icons of the apps playing on the left, one level meter on the right">
 
@@ -23,7 +23,7 @@ all four live in one app: a 0.7 MB binary, one process, apple frameworks only, n
 
 ## who its not for
 
-- you want album art. theres none, on purpose. getting it means loading unsigned code into a system program or downloading it from each service. you get the app icon instead.
+- you want album art for browser videos. covers come from media players only. a browser keeps its icon.
 - you want widgets: calendar, weather, battery, a camera mirror. boring.notch has those.
 - you live on an external display. nxtch sits on the notch screen only.
 - you need rich text out of your clipboard history. it keeps plain text, images and file reefrences.
@@ -58,7 +58,7 @@ that builds it in under a minute, copies it to /Applications and starts it. the 
 
 | | downloaded | built yourself |
 | --- | --- | --- |
-| update | download the new zip and replace the app | `cd ~/nxtch && git pull && ./build.sh --install` |
+| update | download the new zip and replace the app. nxtch only tells you theres one if you turned on the update check | `cd ~/nxtch && git pull && ./build.sh --install` |
 | uninstall | the three steps below | `~/nxtch/build.sh --uninstall`, then delete `~/nxtch` |
 | an older version | any zip on the [releases page](https://github.com/skyphose/nxtch/releases), 0.6.0 and later | `git checkout v0.4.0 && ./build.sh --install` (0.4.0 and older need full xcode) |
 | run without installing | | `./build.sh --run` |
@@ -95,7 +95,7 @@ ad hoc has a cost beyond the nagging: you get used to re-approving audio and acc
 | open | rest the pointer on the notch or the icons beside it, drag something onto it, or press ⌃⌥V |
 | close | move away, press esc, or click somewhere else |
 | tabs | icons left of the notch: media, shelf, clipboard. or swipe sideways with two fingers |
-| settings | gear right of the notch: launch at login, activity beside notch, level meters, full screen, clipboard history (off, or keep for 1 hour up to 1 month), clipboard shortcut, about, quit |
+| settings | gear right of the notch: launch at login, activity beside notch, level meters, full screen, clipboard history (off, or keep for 1 hour up to 1 month), clipboard shortcut, check for updates (off by default), about, quit |
 
 ### media
 
@@ -167,6 +167,25 @@ with an ad hoc signature macos may ask again after every update. signing with yo
 - it takes keyboard focus only for clipboard search, and hands it back when it closes.
 - its hidden in full-screen apps unless you turn that on.
 
+## updates
+
+nxtch does not check for updates unless you ask it to. the switch is "check for updates", in the gear menu and in the about window, and it is off until you turn it on. nothing else in nxtch goes online, ever.
+
+off (the default):
+
+- no request is made. not at launch, not from the about window, not in the background.
+- the about window has a link to the releases page. clicking it opens your browser. thats your browser going online, not nxtch.
+
+on:
+
+- one request to `api.github.com` for the latest release of this repo: when you turn it on, then at most once a day, and when you press check now.
+- the request has no cookie, no token and no identifier. its user agent is the word `nxtch`, without the version or anything about your mac. github sees what any web request shows it: your ip address and the time.
+- nxtch reads one thing from the answer, the version number, and only accepts digits and dots. it follows no redirect and opens no address the answer contains.
+- it never downloads or installs anything. a newer version shows as a line in the gear menu and the about window, with a link to the releases page. you download and replace the app yourself, same as always.
+- turning it off cancels a check thats under way and forgets when it last checked and what it saw.
+
+all of it is in one file, `Sources/Nxtch/Updates.swift`, under 200 lines. `build.sh` refuses to build if any other file uses a networking api, so you can check the claim above by reading that one file. the now-playing helper is checked the same way.
+
 ## security
 
 - signed with hardened runtime, so another process cant inject code into nxtch and borrow its audio or accessibility access. with your own certificate, the grants follow anything signed with it, so a program running as you that can sign with it keeps them too.
@@ -188,6 +207,7 @@ Sources/Nxtch/
   NotchWindow.swift   panel, tabs model, mouse/drag/keyboard handling
   NotchView.swift     notch shape, open/closed shells, tab bar
   About.swift         the about window
+  Updates.swift       the opt-in update check: the only file that goes online
   LevelMeter.swift    the meters, their shared timer, and the color taken from an app icon
   MediaTab.swift      now-playing card, mixer rows
   ShelfTab.swift      shelf tiles, delete zone, drag source

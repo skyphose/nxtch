@@ -361,3 +361,37 @@ final class HelperLinesTests: XCTestCase {
         XCTAssertEqual(lines.count, 1)
     }
 }
+
+final class UpdateCheckerTests: XCTestCase {
+    func testOnlyPlainVersionNumbersGetThrough() {
+        XCTAssertEqual(UpdateChecker.version(fromTag: "v0.6.9"), "0.6.9")
+        XCTAssertEqual(UpdateChecker.version(fromTag: "1.0"), "1.0")
+        for bad in ["", "v", "latest", "v0.6.9-test1", "0.6.9 <b>", "1", "1.2.3.4.5", "1..2", "v1.2.x", "0.123456.1", "١.٢.٣", "v0.6.9\n"] {
+            XCTAssertNil(UpdateChecker.version(fromTag: bad), bad)
+        }
+    }
+
+    func testNewerIsComparedNumberByNumber() {
+        XCTAssertTrue(UpdateChecker.isNewer("0.10.0", than: "0.9.9"))
+        XCTAssertTrue(UpdateChecker.isNewer("0.7", than: "0.6.9"))
+        XCTAssertTrue(UpdateChecker.isNewer("0.6.9.1", than: "0.6.9"))
+        XCTAssertFalse(UpdateChecker.isNewer("0.6.9", than: "0.6.9"))
+        XCTAssertFalse(UpdateChecker.isNewer("0.7", than: "0.7.0"))
+        XCTAssertFalse(UpdateChecker.isNewer("0.6.8", than: "0.6.9"))
+    }
+
+    func testOnlyAPlain200WithAVersionCounts() {
+        let ok = Data(#"{"tag_name":"v0.7.0","body":"notes","html_url":"https://example.com/elsewhere"}"#.utf8)
+        XCTAssertEqual(UpdateChecker.version(inResponse: ok, status: 200), "0.7.0")
+        XCTAssertNil(UpdateChecker.version(inResponse: ok, status: 302))
+        XCTAssertNil(UpdateChecker.version(inResponse: ok, status: 403))
+        XCTAssertNil(UpdateChecker.version(inResponse: nil, status: 200))
+        XCTAssertNil(UpdateChecker.version(inResponse: Data("not json".utf8), status: 200))
+        XCTAssertNil(UpdateChecker.version(inResponse: Data(#"{"tag_name":7}"#.utf8), status: 200))
+        XCTAssertNil(UpdateChecker.version(inResponse: Data(count: UpdateChecker.maxBytes + 1), status: 200))
+    }
+
+    func testTheAddressIsGitHubsApiForThisRepoOnly() {
+        XCTAssertEqual(UpdateChecker.endpoint.absoluteString, "https://api.github.com/repos/skyphose/nxtch/releases/latest")
+    }
+}

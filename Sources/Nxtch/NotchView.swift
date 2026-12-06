@@ -152,6 +152,7 @@ private struct OpenContent: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var shelf: ShelfStore
     @ObservedObject var clipboard: ClipboardStore
+    @ObservedObject var updates = UpdateChecker.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -180,6 +181,11 @@ private struct OpenContent: View {
                     }
                     Picker("Clipboard Shortcut", selection: $settings.clipboardShortcut) {
                         ForEach(ClipboardShortcut.allCases) { Text($0.title).tag($0) }
+                    }
+                    // Opt-in, off by default: nothing goes online until this is turned on.
+                    Toggle("Check for Updates", isOn: $updates.enabled)
+                    if let v = updates.available {
+                        Button("Version \(v) Available…") { NSWorkspace.shared.open(About.releases) }
                     }
                     Divider()
                     Button("About nxtch") { About.show() }

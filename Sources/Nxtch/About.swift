@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 /// The About window: the icon, the installed version, the way to updates, and who made it.
-/// nxtch has no network code, so updates are a reminder and a link to the releases page, opened
-/// in your browser.
+/// Update checks are opt-in and off until turned on here or in the gear menu (see Updates.swift,
+/// the only file that goes online). Off, this window is a reminder and a link that opens the
+/// releases page in your browser.
 @MainActor
 enum About {
     static let repo = URL(string: "https://github.com/skyphose/nxtch")!
@@ -41,6 +42,21 @@ enum About {
 }
 
 private struct AboutView: View {
+    @ObservedObject var updates = UpdateChecker.shared
+
+    /// One line on where the check stands.
+    private var statusLine: String {
+        func at(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
+        switch updates.status {
+        case .off: return "nxtch doesn't go online unless you turn this on."
+        case .notYet: return "On. Not checked yet."
+        case .checking: return "Checking…"
+        case .upToDate(let d): return "You have the latest version. Checked \(at(d))."
+        case .available(let v, let d): return "Version \(v) is out. Checked \(at(d))."
+        case .failed(let d): return "Couldn't reach GitHub at \(at(d)). It tries again within the hour."
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -58,15 +74,31 @@ private struct AboutView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
 
-            // A reminder and a link, nothing more: the app never looks for a newer version.
-            VStack(spacing: 4) {
-                Text("nxtch doesn't check for updates. Look for a newer version now and then:")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            // Opt-in: off until this switch is turned on. The small print says exactly what on does.
+            VStack(spacing: 6) {
+                Toggle("Check for updates", isOn: $updates.enabled)
+                    .toggleStyle(.switch).controlSize(.small)
+                    .font(.system(size: 12))
+                Text(statusLine)
+                    .font(.system(size: 11)).foregroundStyle(updates.available != nil ? .primary : .secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Latest release on GitHub") { NSWorkspace.shared.open(About.releases) }
-                    .buttonStyle(.link).font(.system(size: 12))
+                HStack(spacing: 12) {
+                    if updates.enabled {
+                        Button("Check Now") { updates.check() }
+                            .buttonStyle(.link).disabled(updates.status == .checking)
+                    }
+                    Button(updates.available != nil ? "Get it on GitHub" : "Latest release on GitHub") { NSWorkspace.shared.open(About.releases) }
+                        .buttonStyle(.link)
+                }
+                .font(.system(size: 12))
+                Text("Off by default. On, nxtch asks api.github.com for the latest version number once a day: no cookies, no identifiers. It never downloads or installs anything.")
+                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
             }
+            .frame(minHeight: 124, alignment: .top)
             .padding(.top, 18)
 
             Divider().padding(.vertical, 16)
