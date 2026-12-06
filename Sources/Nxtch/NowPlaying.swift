@@ -72,10 +72,6 @@ final class NowPlayingMonitor: ObservableObject {
     var ownerChanged: (@MainActor () -> Void)?
 
     private var process: Process?
-    private var buffer = Data()
-    /// How far into `buffer` has been searched for a line end, so a cover line that arrives in
-    /// many pieces isn't rescanned from its start each time.
-    private var scanned = 0
     /// The Perl helper, until it fails three times in a row within a minute of starting. Then
     /// the osascript one, for the rest of this run.
     private var perlFailures = 0
@@ -112,7 +108,6 @@ final class NowPlayingMonitor: ObservableObject {
         process?.terminationHandler = nil
         process?.terminate()
         process = nil
-        buffer.removeAll(); scanned = 0
         songs = [:]; covers = [:]; macOSPick = nil
         if reported != nil || info != nil {
             reported = nil
@@ -153,10 +148,18 @@ final class NowPlayingMonitor: ObservableObject {
         Log.audio.info("now-playing helper started: \(perl ? "perl" : "osascript", privacy: .public)")
         let pipe = Pipe()   // the Perl helper prints to stdout, JXA console.log to stderr: both here
         self.pipe = pipe
+        // Lines are split, parsed and their covers decoded on the pipe's own queue: a cover line
+        // is a few hundred KB of base64, and none of that work needs the main thread.
+        let reader = HelperLines()
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let data = h.availableData
             guard !data.isEmpty else { return }
-            onMain { self?.consume(data) }
+            let lines = reader.feed(data)
+            guard !lines.isEmpty else { return }
+            onMain {
+                guard let self, self.pipe === pipe else { return }   // nothing late from a helper that was stopped
+                for line in lines { self.handle(line.json, line.covers) }
+            }
         }
         let started = Date()
         process = perl ? Self.perlHelper(pipe) : Self.osascript(Self.monitorScript, String(ProcessInfo.processInfo.processIdentifier), stderr: pipe)
@@ -191,25 +194,11 @@ final class NowPlayingMonitor: ObservableObject {
         do { try p.run(); return p } catch { NSLog("nxtch: perl failed: \(error)"); return nil }
     }
 
-    private func consume(_ data: Data) {
-        buffer.append(data)
-        // A line is a few hundred bytes, or a few hundred KB when it carries a cover.
-        if buffer.count > 16 << 20 { buffer.removeAll(); scanned = 0 }
-        while let nl = buffer[(buffer.startIndex + scanned)...].firstIndex(of: 0x0A) {
-            let line = buffer[buffer.startIndex..<nl]
-            if let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { handle(obj) }
-            buffer.removeSubrange(buffer.startIndex...nl)
-            scanned = 0
-        }
-        scanned = buffer.count
-    }
-
     /// Every app's own song, by bundle id. macOS keeps one "now playing" app, but it has an entry
     /// for each: Firefox starting a video takes macOS's pick from Spotify, not Spotify's song.
     @Published private(set) var songs: [String: NowPlayingInfo] = [:]
     /// Each app's cover, by bundle id, with its most vivid color for the meter.
     @Published private(set) var covers: [String: Cover] = [:]
-    struct Cover { let id: String; let image: NSImage; let tint: NSColor }
     /// The app macOS itself picked. Playback buttons reach only that one.
     private(set) var macOSPick: String?
 
@@ -249,25 +238,12 @@ final class NowPlayingMonitor: ObservableObject {
         return all.max { (score($0), $1.bundleID ?? "") < (score($1), $0.bundleID ?? "") }
     }
 
-    /// A cover decoded at 160 pixels. Covers come at 300 to 640 pixels and more, about 1.6 MB each
-    /// once decoded, while the largest one nxtch draws is 52 points (104 pixels on a Retina
-    /// screen). Decoding small also keeps the meter color pick and every redraw cheap.
-    nonisolated static func smallCover(_ data: Data) -> NSImage? {
-        let opts = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 160] as CFDictionary
-        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-    }
-
-    /// Takes an app's cover from its entry. macOS sometimes drops a cover for a moment in the
-    /// middle of a song: then the one already showing stays, as long as the song is the same.
-    private func takeCover(_ e: [String: Any], _ s: NowPlayingInfo, previous: NowPlayingInfo?, into covers: inout [String: Cover]) {
+    /// Takes an app's cover. macOS sometimes drops a cover for a moment in the middle of a song:
+    /// then the one already showing stays, as long as the song is the same.
+    private func takeCover(_ new: Cover?, _ s: NowPlayingInfo, previous: NowPlayingInfo?, into covers: inout [String: Cover]) {
         guard let b = s.bundleID else { return }
-        if let b64 = e["art"] as? String, let id = s.artID, b64.count < 12 << 20,
-           let data = Data(base64Encoded: b64), let image = Self.smallCover(data) {
-            covers[b] = Cover(id: id, image: image, tint: image.vividColor)
-            Log.audio.info("cover in: \(b, privacy: .public) \(data.count, privacy: .public) bytes")
+        if let new, new.id == s.artID {
+            covers[b] = new
         } else if let id = s.artID {
             if covers[b]?.id != id { covers[b] = nil }   // not seen yet: a later line brings it
         } else if s.title != previous?.title || s.artist != previous?.artist {
@@ -275,7 +251,7 @@ final class NowPlayingMonitor: ObservableObject {
         }
     }
 
-    private func handle(_ o: [String: Any]) {
+    private func handle(_ o: [String: Any], _ decoded: [String: Cover]) {
         var pick = NowPlayingInfo(json: o)
         // The osascript helper has no list: its one song is the only one.
         let entries = (o["apps"] as? [[String: Any]]) ?? [o]
@@ -285,17 +261,18 @@ final class NowPlayingMonitor: ObservableObject {
             guard var song = NowPlayingInfo(json: e), let b = song.bundleID else { continue }
             if b == pick?.bundleID, let p = pick { song.isPlaying = p.isPlaying }   // macOS's own answer is surer
             newSongs[b] = song
-            takeCover(e, song, previous: songs[b], into: &newCovers)
+            takeCover(decoded[b], song, previous: songs[b], into: &newCovers)
         }
         if pick != nil, let b = pick?.bundleID, newSongs[b] == nil { newSongs[b] = pick }
         for b in newCovers.keys where newSongs[b] == nil { newCovers[b] = nil }
+        // Only what changed is published: each publish redraws every view that follows this.
         if newSongs != songs { songs = newSongs }
         if newCovers.mapValues(\.id) != covers.mapValues(\.id) { covers = newCovers }
         macOSPick = pick?.bundleID
         pick = Self.cardSong(Array(newSongs.values), pick: macOSPick) { newCovers[$0] != nil }
         let ownerMoved = pick?.bundleID != reported?.bundleID || pick?.parentBundleID != reported?.parentBundleID
         reported = pick
-        info = pick
+        if info != pick { info = pick }
         if ownerMoved { ownerChanged?() }
     }
 
@@ -366,4 +343,71 @@ final class NowPlayingMonitor: ObservableObject {
       }
     }
     """#
+}
+
+/// A song's cover, at the size nxtch draws it, with its most vivid color for the meter.
+struct Cover {
+    let id: String
+    let image: NSImage
+    let tint: NSColor
+
+    /// Decoded at 160 pixels. Covers come at 300 to 640 pixels and more, about 1.6 MB each once
+    /// decoded, while the largest one nxtch draws is 52 points (104 pixels on a Retina screen).
+    /// Decoding small also keeps the meter color pick and every redraw cheap.
+    static func small(_ data: Data) -> NSImage? {
+        let opts = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 160] as CFDictionary
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
+}
+
+/// Turns the helper's output into parsed lines, off the main thread: splits it at line ends,
+/// parses the JSON, and decodes any cover a line carries. One per helper process, used only from
+/// its pipe's queue.
+final class HelperLines {
+    struct Line { let json: [String: Any]; let covers: [String: Cover] }
+
+    private var buffer = Data()
+    /// How far into `buffer` has been searched for a line end, so a cover line that arrives in
+    /// many pieces isn't rescanned from its start each time.
+    private var scanned = 0
+
+    func feed(_ data: Data) -> [Line] {
+        buffer.append(data)
+        // A line is a few hundred bytes, or a few hundred KB when it carries a cover.
+        if buffer.count > 16 << 20 { buffer.removeAll(); scanned = 0 }
+        var lines: [Line] = []
+        while let nl = buffer[(buffer.startIndex + scanned)...].firstIndex(of: 0x0A) {
+            if let json = try? JSONSerialization.jsonObject(with: buffer[buffer.startIndex..<nl]) as? [String: Any] {
+                lines.append(Self.line(json))
+            }
+            buffer.removeSubrange(buffer.startIndex...nl)
+            scanned = 0
+        }
+        scanned = buffer.count
+        return lines
+    }
+
+    /// Decodes each app's cover ("art", base64) and takes the text out of the line: it's only
+    /// needed once, and it's the bulk of the line.
+    static func line(_ json: [String: Any]) -> Line {
+        var json = json
+        var covers: [String: Cover] = [:]
+        func take(_ e: inout [String: Any]) {
+            guard let b64 = e.removeValue(forKey: "art") as? String, b64.count < 12 << 20,
+                  let bundle = e["bundle"] as? String, let id = e["artID"] as? String, id.count <= 32,
+                  let data = Data(base64Encoded: b64), let image = Cover.small(data) else { return }
+            covers[bundle] = Cover(id: id, image: image, tint: image.vividColor)
+            Log.audio.info("cover in: \(bundle, privacy: .public) \(data.count, privacy: .public) bytes")
+        }
+        if var apps = json["apps"] as? [[String: Any]] {
+            for i in apps.indices { take(&apps[i]) }
+            json["apps"] = apps
+        } else {
+            take(&json)
+        }
+        return Line(json: json, covers: covers)
+    }
 }

@@ -327,14 +327,37 @@ final class CardSongTests: XCTestCase {
     }
 }
 
-final class SmallCoverTests: XCTestCase {
-    func testCoversAreDecodedAt160Pixels() throws {
+final class HelperLinesTests: XCTestCase {
+    private func jpeg() throws -> Data {
         let big = NSImage(size: NSSize(width: 640, height: 640), flipped: false) { r in NSColor.systemPink.setFill(); r.fill(); return true }
         let rep = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(big.tiffRepresentation)))
-        let jpeg = try XCTUnwrap(rep.representation(using: .jpeg, properties: [:]))
-        let small = try XCTUnwrap(NowPlayingMonitor.smallCover(jpeg))
+        return try XCTUnwrap(rep.representation(using: .jpeg, properties: [:]))
+    }
+
+    func testCoversAreDecodedAt160Pixels() throws {
+        let small = try XCTUnwrap(Cover.small(try jpeg()))
         let cg = try XCTUnwrap(small.cgImage(forProposedRect: nil, context: nil, hints: nil))
         XCTAssertEqual(max(cg.width, cg.height), 160)
-        XCTAssertNil(NowPlayingMonitor.smallCover(Data("not an image".utf8)))
+        XCTAssertNil(Cover.small(Data("not an image".utf8)))
+    }
+
+    func testALineSplitAcrossPiecesComesOutOnceWithItsCover() throws {
+        let art = try jpeg().base64EncodedString()
+        let text = #"{"playing":true,"title":"a","bundle":"x.y","apps":[{"bundle":"x.y","title":"a","artID":"1f","art":""# + art + #""}]}"# + "\n" + #"{"playing":false}"# + "\n"
+        let bytes = Data(text.utf8), reader = HelperLines()
+        var lines: [HelperLines.Line] = []
+        for start in stride(from: 0, to: bytes.count, by: 4096) {
+            lines += reader.feed(bytes[start..<min(start + 4096, bytes.count)])
+        }
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines[0].covers["x.y"]?.id, "1f")
+        XCTAssertNil((lines[0].json["apps"] as? [[String: Any]])?.first?["art"])   // the text is dropped once decoded
+        XCTAssertEqual(lines[1].json["playing"] as? Bool, false)
+        XCTAssertTrue(lines[1].covers.isEmpty)
+    }
+
+    func testJunkBetweenLinesIsSkipped() {
+        let lines = HelperLines().feed(Data("load\n{\"playing\":true}\n".utf8))
+        XCTAssertEqual(lines.count, 1)
     }
 }

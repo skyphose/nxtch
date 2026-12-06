@@ -2,6 +2,12 @@
 
 newest first. every version is a git tag, so `git checkout v0.3.0` gets you that build.
 
+## unreleased
+
+- a song's cover is unpacked off the main thread. a cover arrives as a few hundred KB of text, and reading and decoding it used to share the thread that draws the notch.
+- a report from the now-playing helper that changes nothing no longer redraws anything.
+- a late line from a helper that was already stopped is ignored.
+
 ## 0.6.8 - 2026-11-20
 
 lighter covers.
