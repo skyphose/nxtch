@@ -130,29 +130,34 @@ final class MeterView: NSView {
         return (levels.max() ?? 0) >= 0.01
     }
 
+    /// How far a bar must move before it's redrawn, in points: less than the eye can see. A steady
+    /// note or a quiet band then costs no animation, and a tick where nothing moved costs nothing.
+    private static let barStep: CGFloat = 0.3
+
     private func drawBars(animated: Bool) {
         let n = CGFloat(bars.count)
         let gap = bounds.width * 0.12
         let w = (bounds.width - gap * (n - 1)) / n
+        let heights = bars.indices.map { max(w, bounds.height * CGFloat($0 < levels.count ? levels[$0] : 0)) }
+        if animated {
+            // Each bar glides to its new height over one clock interval. Only the height: a bar
+            // is centered where it stands, so one animation per bar is enough.
+            let moved = bars.indices.filter { abs(bars[$0].bounds.height - heights[$0]) >= Self.barStep }
+            guard !moved.isEmpty else { return }
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(MeterClock.active)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
+            for i in moved { bars[i].bounds.size.height = heights[i] }
+            CATransaction.commit()
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.frame = bounds
         mask.frame = bounds
-        if animated {
-            // Each bar glides to its new height over one clock interval. Only the height: a bar
-            // is centered where it stands, so one animation per bar is enough.
-            CATransaction.setDisableActions(false)
-            CATransaction.setAnimationDuration(MeterClock.active)
-            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
-        }
         for (i, bar) in bars.enumerated() {
-            let h = max(w, bounds.height * CGFloat(i < levels.count ? levels[i] : 0))
-            if animated {
-                bar.bounds.size.height = h
-            } else {
-                bar.frame = CGRect(x: CGFloat(i) * (w + gap), y: (bounds.height - h) / 2, width: w, height: h)
-                bar.cornerRadius = w / 2
-            }
+            bar.frame = CGRect(x: CGFloat(i) * (w + gap), y: (bounds.height - heights[i]) / 2, width: w, height: heights[i])
+            bar.cornerRadius = w / 2
         }
         CATransaction.commit()
     }

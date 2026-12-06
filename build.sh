@@ -65,7 +65,7 @@ strip -x "$APP/Contents/MacOS/Nxtch"
 # own programs read what's playing (see Helper/NowPlayingHelper.m). Signed before the app is.
 mkdir -p "$APP/Contents/Frameworks"
 xcrun clang -arch arm64 -mmacosx-version-min=14.2 -dynamiclib -fobjc-arc -O2 -Wall \
-  -framework Foundation -framework AppKit Helper/NowPlayingHelper.m -o "$APP/Contents/Frameworks/NowPlayingHelper.dylib"
+  -framework Foundation Helper/NowPlayingHelper.m -o "$APP/Contents/Frameworks/NowPlayingHelper.dylib"
 strip -x "$APP/Contents/Frameworks/NowPlayingHelper.dylib"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

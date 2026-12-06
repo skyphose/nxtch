@@ -9,7 +9,6 @@
 //
 // The idea of a library inside Apple's Perl comes from mediaremote-adapter by Jonas van den Berg
 // (BSD-3-Clause, github.com/ungive/mediaremote-adapter). The code here is nxtch's own.
-#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
 
