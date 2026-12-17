@@ -2,6 +2,11 @@
 
 newest first. every version is a git tag, so `git checkout v0.3.0` gets you that build.
 
+## unreleased
+
+- nxtch's log keeps a history now. 12 lines that mark real events (launch, the helper starting and stopping, audio taps moving and how long it took, a cover arriving, an update check, a refused paste or drop) are written at the level macos saves to disk for days. before, all but the errors were gone within minutes, so "how has it been doing" had no answer. the lines carry app names, counts and timings, never a song title, a file name or anything from the clipboard, and they stay on your mac. read them with `/usr/bin/log show --last 3d --predicate 'subsystem == "dev.nxtch.app"'`.
+- the four failures that went through `NSLog` go through the same logger as everything else.
+
 ## 0.6.9 - 2026-12-06
 
 a check for updates button that only asks when you press it, and a notch that opens without waiting.

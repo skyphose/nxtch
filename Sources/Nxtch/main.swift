@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var watchdog: MemoryWatchdog?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Log.notch.notice("nxtch \(About.version, privacy: .public) started")
         let model = MixerModel(), nowPlaying = NowPlayingMonitor(), settings = AppSettings()
         let shelf = ShelfStore(), clipboard = ClipboardStore()
         model.isNowPlayingOwner = { [weak nowPlaying] app in
@@ -73,7 +74,7 @@ final class AppSettings: ObservableObject {
             guard launchAtLogin != (SMAppService.mainApp.status == .enabled) else { return }
             do {
                 if launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            } catch { NSLog("nxtch: launch at login: \(error)") }
+            } catch { Log.notch.error("launch at login: \(String(describing: error), privacy: .public)") }
         }
     }
 

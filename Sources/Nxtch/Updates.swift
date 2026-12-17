@@ -61,18 +61,18 @@ final class UpdateChecker: ObservableObject {
         }
         self.task = task
         task.resume()
-        Log.notch.info("update check: asked, on a click")
+        Log.notch.notice("update check: asked, on a click")
     }
 
     private func finish(_ latest: String?) {
         task = nil
         guard let latest else {
             status = .failed
-            Log.notch.info("update check: no answer")
+            Log.notch.notice("update check: no answer")
             return
         }
         status = Self.isNewer(latest, than: installed) ? .available(latest) : .upToDate
-        Log.notch.info("update check: latest=\(latest, privacy: .public) installed=\(self.installed, privacy: .public)")
+        Log.notch.notice("update check: latest=\(latest, privacy: .public) installed=\(self.installed, privacy: .public)")
     }
 
     /// A session that keeps nothing: no cookies, no cache, no credentials, and no redirects.

@@ -63,8 +63,16 @@ enum Motion {
 
 // MARK: Logging
 
-/// State changes only, never per frame. Read with:
-///   /usr/bin/log stream --info --predicate 'subsystem == "dev.nxtch.app"'
+/// State changes only, never per frame, at two levels:
+/// - `notice`, `error` and `fault` are saved to disk by macOS for days. These are the events that
+///   make a history: launch, the helper starting and stopping, taps moving and how long that
+///   took, a cover arriving, an update check, a paste or drop that was refused. Read them with
+///     /usr/bin/log show --last 3d --predicate 'subsystem == "dev.nxtch.app"'
+/// - `info` is kept in memory for a few minutes only: the chatty ones, like every open and close
+///   or each clipboard capture. Watch them live with
+///     /usr/bin/log stream --info --predicate 'subsystem == "dev.nxtch.app"'
+/// Lines carry app names, bundle ids, counts and timings. Never a song title, a file name or
+/// anything from the clipboard.
 enum Log {
     static let subsystem = "dev.nxtch.app"
     static let notch = Logger(subsystem: subsystem, category: "notch")
@@ -287,7 +295,7 @@ enum Keystroke {
     @discardableResult
     static func paste(into pid: pid_t) -> Bool {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
-            Log.clipboard.info("paste skipped: target app is no longer frontmost")
+            Log.clipboard.notice("paste skipped: target app is no longer frontmost")
             return false
         }
         guard AXIsProcessTrusted() || CGPreflightPostEventAccess() else {

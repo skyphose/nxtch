@@ -93,7 +93,7 @@ enum AudioPermission {
                 if device != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(device) }
                 AudioHardwareDestroyProcessTap(tap)
             }
-            Log.audio.info("permission check status=\(status, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
+            Log.audio.notice("permission check status=\(status, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
             onMain(done)
         }
     }

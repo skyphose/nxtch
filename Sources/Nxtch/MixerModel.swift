@@ -69,7 +69,7 @@ final class MixerModel: ObservableObject {
         if mixTap != nil { mixTap = nil }   // the old tap must be gone before the new one starts
         let began = Date()
         mixTap = try? AppVolumeTap(processObjects: objects, outputUID: outputUID, passthrough: true, state: mixState)
-        Log.audio.info("mix tap \(self.mixTap == nil ? "failed" : "started", privacy: .public) processes=\(objects.count, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
+        Log.audio.notice("mix tap \(self.mixTap == nil ? "failed" : "started", privacy: .public) processes=\(objects.count, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
     }
 
     /// Which apps are tapped. Published so a meter's view is rebuilt when its tap moves to
@@ -215,7 +215,7 @@ final class MixerModel: ObservableObject {
             if taps[id] != nil {
                 let began = Date()
                 taps[id] = nil
-                Log.audio.info("tap stopped app=\(id, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
+                Log.audio.notice("tap stopped app=\(id, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
             }
             return
         }
@@ -231,10 +231,10 @@ final class MixerModel: ObservableObject {
             taps[id] = try AppVolumeTap(processObjects: entry.processObjects, outputUID: outputUID,
                                         passthrough: !needsVolume, state: state)
             if lastError != nil { lastError = nil }
-            Log.audio.info("tap started app=\(id, privacy: .public) volume=\(needsVolume, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
+            Log.audio.notice("tap started app=\(id, privacy: .public) volume=\(needsVolume, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
         } catch {
             lastError = "\(entry.name): \(error)"
-            NSLog("nxtch: \(error)")
+            Log.audio.error("tap failed app=\(id, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
 

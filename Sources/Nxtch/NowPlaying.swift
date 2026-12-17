@@ -114,7 +114,7 @@ final class NowPlayingMonitor: ObservableObject {
             info = nil
             ownerChanged?()
         }
-        Log.audio.info("now-playing helper stopped")
+        Log.audio.notice("now-playing helper stopped")
     }
 
     /// Sends a media command and flips the play state right away (the helper confirms within ~1 s).
@@ -139,13 +139,13 @@ final class NowPlayingMonitor: ObservableObject {
         p.environment = ["HOME": NSHomeDirectory()]   // nothing inherited from whatever launched nxtch
         p.standardOutput = FileHandle.nullDevice
         p.standardError = stderr ?? FileHandle.nullDevice
-        do { try p.run(); return p } catch { NSLog("nxtch: osascript failed: \(error)"); return nil }
+        do { try p.run(); return p } catch { Log.audio.error("osascript failed to start: \(String(describing: error), privacy: .public)"); return nil }
     }
 
     private func launch() {
         guard needed, process == nil else { return }   // a restart that was queued before a stop
         let perl = usingPerl
-        Log.audio.info("now-playing helper started: \(perl ? "perl" : "osascript", privacy: .public)")
+        Log.audio.notice("now-playing helper started: \(perl ? "perl" : "osascript", privacy: .public)")
         let pipe = Pipe()   // the Perl helper prints to stdout, JXA console.log to stderr: both here
         self.pipe = pipe
         // Lines are split, parsed and their covers decoded on the pipe's own queue: a cover line
@@ -191,7 +191,7 @@ final class NowPlayingMonitor: ObservableObject {
         p.environment = ["HOME": NSHomeDirectory()]
         p.standardOutput = out
         p.standardError = out
-        do { try p.run(); return p } catch { NSLog("nxtch: perl failed: \(error)"); return nil }
+        do { try p.run(); return p } catch { Log.audio.error("perl helper failed to start: \(String(describing: error), privacy: .public)"); return nil }
     }
 
     /// Every app's own song, by bundle id. macOS keeps one "now playing" app, but it has an entry
@@ -400,7 +400,7 @@ final class HelperLines {
                   let bundle = e["bundle"] as? String, let id = e["artID"] as? String, id.count <= 32,
                   let data = Data(base64Encoded: b64), let image = Cover.small(data) else { return }
             covers[bundle] = Cover(id: id, image: image, tint: image.vividColor)
-            Log.audio.info("cover in: \(bundle, privacy: .public) \(data.count, privacy: .public) bytes")
+            Log.audio.notice("cover in: \(bundle, privacy: .public) \(data.count, privacy: .public) bytes")
         }
         if var apps = json["apps"] as? [[String: Any]] {
             for i in apps.indices { take(&apps[i]) }

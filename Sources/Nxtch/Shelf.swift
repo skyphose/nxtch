@@ -262,7 +262,7 @@ final class ShelfStore: ObservableObject {
             guard let tmp else { return }
             // A copy this big is almost certainly a mistake, and would fill the disk without a word.
             if let size = (try? tmp.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > ShelfStore.maxCopiedBytes {
-                Log.shelf.info("drop skipped: over the size limit for copied items")
+                Log.shelf.notice("drop skipped: over the size limit for copied items")
                 return
             }
             var name = suggested ?? tmp.lastPathComponent

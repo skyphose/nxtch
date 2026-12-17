@@ -11,7 +11,7 @@ i wanted four small things on my mac: a volume knob per app, a place to park a f
 | a shelf | drop anything on the notch, drag it out and the original moves there | conversion, renaming, sync |
 | clipboard history | text, images and files. ⌃⌥V to search, return to paste | rich text, snippets, sync |
 
-all four live in one app: a 0.7 MB binary, one process, apple frameworks only. it never goes online on its own. the one thing that does is the check for updates button, once each time you press it (see [updates](#updates)). with the notch closed and nothing playing it uses under 0.1% cpu and about 14 MB of memory. with audio playing, 0.7 - 1.3%, or about 0.5% with level meters off. those are from my macbook.
+all four live in one app: a 0.7 MB binary, one process, apple frameworks only. it never goes online on its own. the one thing that does is the check for updates button, once each time you press it (see [updates](#updates)). with the notch closed and nothing playing it uses under 0.1% cpu and 15 to 20 MB of memory. with audio playing, 0.6 - 0.9% and about 1 mW, nearly all of it the level meter: with meters off its 0.05%. those are from my macbook, measured on 0.6.9.
 
 <img src="Resources/screenshots/closed.png" width="328" alt="the closed notch: icons of the apps playing on the left, one level meter on the right">
 
