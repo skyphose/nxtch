@@ -203,22 +203,27 @@ what changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ```
 Sources/Nxtch/
-  main.swift          app entry, settings
-  Support.swift       timing, animation curves, logging, global shortcut, ⌘V, folders on disk
-  NotchWindow.swift   panel, tabs model, mouse/drag/keyboard handling
-  NotchView.swift     notch shape, open/closed shells, tab bar
-  About.swift         the about window
-  Updates.swift       the check for updates button: the only file that goes online
-  LevelMeter.swift    the meters, their shared timer, and the color taken from an app icon
-  MediaTab.swift      now-playing card, mixer rows
-  ShelfTab.swift      shelf tiles, delete zone, drag source
-  ClipboardTab.swift  search field, history rows
-  ScrollBar.swift     the thin scroll bar on the clipboard and mixer lists
-  MixerModel.swift    finds which apps make sound, keeps taps in sync, saves volumes
-  Audio.swift         core audio helpers, process tap, real-time render callback
-  NowPlaying.swift    runs the now-playing helper, playback commands (osascript)
-  Shelf.swift         shelf store: drops, selection, thumbnails
-  Clipboard.swift     clipboard history store
+  main.swift            app entry: builds the pieces and wires them together
+  Settings.swift        the gear menu's settings, saved between launches
+  Support.swift         timing, animation curves, logging, folders on disk
+  Keyboard.swift        where V sits on your layout, the global shortcuts, ⌘V
+  MemoryWatchdog.swift  checks nxtch's own memory once a minute
+  NotchWindow.swift     the panel and everything that moves it: mouse, drag, keyboard
+  NotchModel.swift      the notch's measurements, its tabs, the state the views draw from
+  NotchView.swift       notch shape, open/closed shells, tab bar
+  About.swift           the about window
+  Updates.swift         the check for updates button: the only file that goes online
+  LevelMeter.swift      the meters, their shared timer, and the color taken from an app icon
+  MediaTab.swift        now-playing card, mixer rows
+  ShelfTab.swift        shelf tiles, delete zone, drag source
+  ClipboardTab.swift    search field, history rows
+  ScrollBar.swift       the thin scroll bar on the clipboard and mixer lists
+  MixerModel.swift      finds which apps make sound, keeps taps in sync, saves volumes
+  Audio.swift           core audio helpers, process tap, real-time render callback
+  NowPlaying.swift      runs the now-playing helper, playback commands (osascript)
+  NowPlayingLines.swift reads what the helper prints: lines of json, covers
+  Shelf.swift           shelf store: drops, selection, thumbnails
+  Clipboard.swift       clipboard history store, and how long it keeps things
 Helper/
   NowPlayingHelper.m  the now-playing helper: a library /usr/bin/perl loads
 Tests/NxtchTests/     the rules that need no notch: file names, expiry, parsing, levels, colors

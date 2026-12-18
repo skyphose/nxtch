@@ -309,3 +309,41 @@ final class ClipboardStore: ObservableObject {
         }
     }
 }
+
+// MARK: How long history is kept
+
+/// How long clipboard history keeps unpinned items. Off stops recording; what is already there stays,
+/// and still goes after a week.
+enum ClipboardKeep: String, CaseIterable, Identifiable {
+    case off, hour, day, week, twoWeeks, month
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .hour: return "1 Hour"
+        case .day: return "1 Day"
+        case .week: return "1 Week"
+        case .twoWeeks: return "2 Weeks"
+        case .month: return "1 Month"
+        }
+    }
+
+    /// The saved choice. Before the menu it was a switch: on kept a week.
+    static var saved: ClipboardKeep {
+        let d = UserDefaults.standard
+        return ClipboardKeep(rawValue: d.string(forKey: "clipboardKeep") ?? "")
+            ?? (d.object(forKey: "clipboardEnabled") as? Bool == false ? .off : .week)
+    }
+
+    var maxAge: TimeInterval {
+        switch self {
+        case .hour: return 3600
+        case .day: return 86_400
+        case .off, .week: return 7 * 86_400
+        case .twoWeeks: return 14 * 86_400
+        case .month: return 30 * 86_400
+        }
+    }
+}

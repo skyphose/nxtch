@@ -45,11 +45,9 @@ final class MixerModel: ObservableObject {
 
     /// Taps cost CPU here and in coreaudiod, so meters only run where they're visible.
     var meterScope: MeterScope = .primary { didSet { if meterScope != oldValue { resync() } } }
-    /// Which app owns the now-playing media (used by `.primary`).
+    /// Which app's song the card shows. Only used to list that app first beside the notch: the
+    /// taps don't depend on it, since the closed meter listens to every playing app at once.
     var isNowPlayingOwner: (AppEntry) -> Bool = { _ in false }
-
-    /// The closed notch meters the now-playing app, so move its tap when that app changes.
-    func nowPlayingOwnerChanged() { if meterScope == .primary { resync() } }
 
     /// The closed notch's meter listens to every playing app at once, through one tap of all
     /// their processes. One tap costs the same whatever it covers, and the meter doesn't go
