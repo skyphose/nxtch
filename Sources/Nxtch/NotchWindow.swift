@@ -210,9 +210,6 @@ final class NotchController {
 
     private var appliedShortcut: ClipboardShortcut?
 
-    var isOpen: Bool { vm.isOpen }
-    var openChanged: (@MainActor () -> Void)?
-
     /// Moving the meters' audio taps takes 10 to 160 ms of the main thread (measured: usually
     /// about 20, sometimes far more), and opening, closing or switching tabs is exactly when
     /// the notch starts to animate. So the animation goes first and the taps follow once it has
@@ -469,7 +466,6 @@ final class NotchController {
         watchClicks(open)
         escape?.set(code: open ? kVK_Escape : nil)
         updateMeterScopeSoon()
-        openChanged?()
         // On one Mac the panel drew a state behind: shut while open, open after closing. Not
         // reproduced, so this is a guess: push the change to the screen now and once it settles.
         redraw()

@@ -8,6 +8,8 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
 - the four failures that went through `NSLog` go through the same logger as everything else.
 - the mixer no longer re-checks every app's audio tap each time a different app takes over now playing. nothing it decided there has depended on that since 0.6.4, when the closed meter started listening to every app at once.
 - gone: the `-tapBufferFrames` switch and the delay log from 0.6.6. they were added to measure how far behind a volume tap plays, the measurement was never taken, and they cost two writes in every audio callback. `-debugLevels YES` still logs whether the meters have sound.
+- the now-playing helper runs for as long as nxtch does. a paused song stays on the card instead of vanishing after 2 minutes, and nothing has to start up when you open the notch. since 0.6.4 it only ran while something played, to save what i took for 22 MB. that number counted memory shared with other programs: measured properly the helper is 3.9 MB, 0.002 mW at rest and one wakeup every 5 seconds. my mistake in 0.6.4, and it cost that 2 minute forgetting for no good reason.
+- the cover with the app's icon in its corner is one piece of code for the card and the mixer rows, where it was two.
 - tidier source, same behavior: the two catch-all files are split by what they do (`Keyboard.swift`, `MemoryWatchdog.swift`, `Settings.swift`, `NotchModel.swift`, `NowPlayingLines.swift`). 16 files became 21, and none is over 500 lines.
 
 ## 0.6.9 - 2026-12-06

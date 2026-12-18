@@ -11,7 +11,7 @@ i wanted four small things on my mac: a volume knob per app, a place to park a f
 | a shelf | drop anything on the notch, drag it out and the original moves there | conversion, renaming, sync |
 | clipboard history | text, images and files. ⌃⌥V to search, return to paste | rich text, snippets, sync |
 
-all four live in one app: a 0.7 MB binary, one process, apple frameworks only. it never goes online on its own. the one thing that does is the check for updates button, once each time you press it (see [updates](#updates)). with the notch closed and nothing playing it uses under 0.1% cpu and 15 to 20 MB of memory. with audio playing, 0.6 - 0.9% and about 1 mW, nearly all of it the level meter: with meters off its 0.05%. those are from my macbook, measured on 0.6.9.
+all four live in one app: a 0.8 MB binary, one process and a 4 MB helper for now playing, apple frameworks only. it never goes online on its own. the one thing that does is the check for updates button, once each time you press it (see [updates](#updates)). with the notch closed and nothing playing it uses about 0.1% cpu, 0.1 mW and 15 to 20 MB of memory, plus the helper's 4 MB. with audio playing, 0.6 - 0.9% and about 1 mW, nearly all of it the level meter: with meters off its 0.05%. those are from my macbook, measured on 0.6.9.
 
 <img src="Resources/screenshots/closed.png" width="328" alt="the closed notch: icons of the apps playing on the left, one level meter on the right">
 
@@ -158,7 +158,7 @@ with an ad hoc signature macos may ask again after every update. signing with yo
 
 **meters.** the tap callback splits each app's audio into four bands with one-pole filters. meters are drawn with `CALayer`s and only run where you can see them.
 
-**now playing.** since macos 15.4, `MediaRemote` only answers apple-signed programs. so nxtch asks through one: `/usr/bin/perl` loads a small library of nxtch's (`Helper/NowPlayingHelper.m`) that reports title, artist, position and the cover, from any app. the idea comes from [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter). the helper only runs while an app is playing or the notch is open, quits 2 minutes after, and quits on its own if nxtch goes away. it waits for macos to say something changed instead of checking every second. if perl ever stops working, an `osascript` (jxa) helper takes over, without covers. the playback buttons go through `osascript`, so they need no permission.
+**now playing.** since macos 15.4, `MediaRemote` only answers apple-signed programs. so nxtch asks through one: `/usr/bin/perl` loads a small library of nxtch's (`Helper/NowPlayingHelper.m`) that reports title, artist, position and the cover, from any app. the idea comes from [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter). the helper runs for as long as nxtch does, and quits on its own if nxtch goes away. it sleeps until macos says something changed: measured at rest, 3.9 MB, 0.002 mW and one wakeup every 5 seconds. until 0.6.9 it only ran while something played, which made nxtch forget a paused song after 2 minutes. if perl ever stops working, an `osascript` (jxa) helper takes over, without covers. the playback buttons go through `osascript`, so they need no permission.
 
 **the notch panel.** a borderless, non-activating `NSPanel` above the menu bar. it tries hard to stay out of the way:
 

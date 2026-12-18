@@ -80,26 +80,23 @@ final class NowPlayingMonitor: ObservableObject {
     }()
     private var restartDelay: TimeInterval = 2
 
-    /// The helper is a second process of about 22 MB, more than nxtch itself. So it only runs
-    /// while it has something to report: an app is playing, or the notch is open. Two minutes
-    /// after both stop being true it quits, and what was playing is forgotten until it's back.
+    /// The helper runs for as long as nxtch does. It is a second process of 4 to 5 MB that sleeps
+    /// until macOS says something changed (measured: 0.01 to 0.02 mW). Until 0.6.9 it ran only
+    /// while an app played or the notch was open, to save what was thought to be 22 MB: that
+    /// figure counted memory shared with other processes. Running always, a paused song stays
+    /// on the card, and nothing has to start up when the notch opens.
     private var pipe: Pipe?
-    private var needed = false
-    private var stopWork: DispatchWorkItem?
-    private static let linger: TimeInterval = 120
+    private var running = false
 
-    func setNeeded(_ now: Bool) {
-        guard now != needed else { return }
-        needed = now
-        stopWork?.cancel(); stopWork = nil
-        if now {
-            if process == nil { launch() }
-        } else {
-            stopWork = after(Self.linger) { [weak self] in self?.stopWork = nil; self?.stop() }
-        }
+    func start() {
+        guard !running else { return }
+        running = true
+        launch()
     }
 
+    /// For quitting: the helper goes with nxtch.
     func stop() {
+        running = false
         pipe?.fileHandleForReading.readabilityHandler = nil   // nothing late from the old helper
         pipe = nil
         process?.terminationHandler = nil
@@ -137,7 +134,7 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     private func launch() {
-        guard needed, process == nil else { return }   // a restart that was queued before a stop
+        guard running, process == nil else { return }   // a restart that was queued before a stop
         let perl = usingPerl
         Log.audio.notice("now-playing helper started: \(perl ? "perl" : "osascript", privacy: .public)")
         let pipe = Pipe()   // the Perl helper prints to stdout, JXA console.log to stderr: both here
