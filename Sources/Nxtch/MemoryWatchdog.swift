@@ -21,7 +21,8 @@ func memoryFootprint() -> UInt64? {
 final class MemoryWatchdog {
     enum Verdict: Equatable { case fine, warn, restart }
 
-    /// nxtch idles around 16 MB and settles near 34 MB once the panel has been opened.
+    /// nxtch starts around 16 MB and sits between 20 and 30 MB after days of use (measured on
+    /// 0.6.8 and 0.6.9: 29.7 MB after a week, peaks of 32 to 44).
     nonisolated static let warnBytes: UInt64 = 150 << 20
     nonisolated static let restartBytes: UInt64 = 400 << 20
     /// No restart this soon after launch, so a leak that fills up in seconds can't loop.

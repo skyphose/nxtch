@@ -62,24 +62,13 @@ private struct NowPlayingCard: View {
     var body: some View {
         HStack(spacing: 12) {
             Group {
-                if let cover = monitor.artwork {
-                    // The cover, with the app's icon tucked in its corner.
-                    Image(nsImage: cover).resizable().interpolation(.high)
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(alignment: .bottomTrailing) {
-                            if let app {
-                                Image(nsImage: app.icon).resizable().interpolation(.high)
-                                    .frame(width: 18, height: 18).offset(x: 4, y: 4)
-                            }
-                        }
-                } else if let app {
-                    Image(nsImage: app.icon).resizable().interpolation(.high)
+                if monitor.artwork != nil || app != nil {
+                    CoverOrIcon(cover: monitor.artwork, icon: app?.icon, corner: 7, badge: 18, nudge: 4)
                 } else {
                     Image(systemName: "music.note").font(.system(size: 24)).foregroundStyle(.secondary)
                 }
             }
             .frame(width: 52, height: 52)
-            .animation(.fade, value: monitor.artwork)   // a new song's cover fades in
             .contentShape(Rectangle())
             .onTapGesture { openSourceApp() }
             VStack(alignment: .leading, spacing: 3) {
@@ -127,6 +116,34 @@ private struct NowPlayingCard: View {
         guard let id = info.parentBundleID ?? info.bundleID ?? app?.id,
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    }
+}
+
+/// A song's cover with the app's icon tucked in its corner, or just the icon when there's no
+/// cover. A new song's cover fades in. Used by the card and by each mixer row, at their sizes.
+struct CoverOrIcon: View {
+    let cover: NSImage?
+    let icon: NSImage?
+    let corner: CGFloat
+    let badge: CGFloat
+    let nudge: CGFloat
+
+    var body: some View {
+        Group {
+            if let cover {
+                Image(nsImage: cover).resizable().interpolation(.high)
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        if let icon {
+                            Image(nsImage: icon).resizable().interpolation(.high)
+                                .frame(width: badge, height: badge).offset(x: nudge, y: nudge)
+                        }
+                    }
+            } else if let icon {
+                Image(nsImage: icon).resizable().interpolation(.high)
+            }
+        }
+        .animation(.fade, value: cover)
     }
 }
 
@@ -188,22 +205,9 @@ private struct AppRow: View {
         let volume = model.volume(app.id)
         let boosted = volume > 1.001 && !muted
         HStack(spacing: 10) {
-            Group {
-                if let cover {
-                    // The song's cover, the app's icon tucked in its corner, as on the card above.
-                    Image(nsImage: cover).resizable().interpolation(.high)
-                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                        .overlay(alignment: .bottomTrailing) {
-                            Image(nsImage: app.icon).resizable().interpolation(.high)
-                                .frame(width: 12, height: 12).offset(x: 3, y: 3)
-                        }
-                } else {
-                    Image(nsImage: app.icon).resizable().interpolation(.high)
-                }
-            }
-            .frame(width: 26, height: 26)
-            .animation(.fade, value: cover)
-            .opacity(muted ? 0.45 : 1)
+            CoverOrIcon(cover: cover, icon: app.icon, corner: 5, badge: 12, nudge: 3)
+                .frame(width: 26, height: 26)
+                .opacity(muted ? 0.45 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(app.name).font(.system(size: 12, weight: .medium)).lineLimit(1).layoutPriority(1)
