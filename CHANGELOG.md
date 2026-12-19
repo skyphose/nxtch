@@ -2,9 +2,11 @@
 
 newest first. every version is a git tag, so `git checkout v0.3.0` gets you that build.
 
-## unreleased
+## 0.6.10 - 2026-12-18
 
-- nxtch's log keeps a history now. 12 lines that mark real events (launch, the helper starting and stopping, audio taps moving and how long it took, a cover arriving, an update check, a refused paste or drop) are written at the level macos saves to disk for days. before, all but the errors were gone within minutes, so "how has it been doing" had no answer. the lines carry app names, counts and timings, never a song title, a file name or anything from the clipboard, and they stay on your mac. read them with `/usr/bin/log show --last 3d --predicate 'subsystem == "dev.nxtch.app"'`.
+a paused song stays on the card, and a log that remembers.
+
+- nxtch's log keeps a history now. 13 lines that mark real events (launch, the helper starting and stopping, audio taps moving and how long it took, a cover arriving, an update check, a refused paste or drop) are written at the level macos saves to disk for days. before, all but the errors were gone within minutes, so "how has it been doing" had no answer. the lines carry app names, counts and timings, never a song title, a file name or anything from the clipboard, and they stay on your mac. read them with `/usr/bin/log show --last 3d --predicate 'subsystem == "dev.nxtch.app"'`.
 - the four failures that went through `NSLog` go through the same logger as everything else.
 - the mixer no longer re-checks every app's audio tap each time a different app takes over now playing. nothing it decided there has depended on that since 0.6.4, when the closed meter started listening to every app at once.
 - gone: the `-tapBufferFrames` switch and the delay log from 0.6.6. they were added to measure how far behind a volume tap plays, the measurement was never taken, and they cost two writes in every audio callback. `-debugLevels YES` still logs whether the meters have sound.
