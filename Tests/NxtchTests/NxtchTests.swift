@@ -86,6 +86,22 @@ final class MemoryWatchdogTests: XCTestCase {
         XCTAssertEqual(w.verdict(w.restartBytes, uptime: 30), .warn)
     }
 
+    func testCPUVerdicts() {
+        let w = MemoryWatchdog.self
+        XCTAssertEqual(w.cpuVerdict(busyMinutes: 0), .fine)
+        XCTAssertEqual(w.cpuVerdict(busyMinutes: w.busyWarnMinutes - 1), .fine)
+        XCTAssertEqual(w.cpuVerdict(busyMinutes: w.busyWarnMinutes), .warn)
+        XCTAssertEqual(w.cpuVerdict(busyMinutes: w.busyRestartMinutes), .restart)
+    }
+
+    func testCPUTimeIsReadableAndGrows() throws {
+        let before = try XCTUnwrap(cpuSeconds())
+        var x = 0.0
+        for i in 0..<3_000_000 { x += Double(i).squareRoot() }
+        XCTAssertGreaterThan(x, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(cpuSeconds()), before)
+    }
+
     func testFootprintIsReadable() throws {
         let bytes = try XCTUnwrap(memoryFootprint())
         XCTAssertGreaterThan(bytes, 1 << 20)

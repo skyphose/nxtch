@@ -144,7 +144,10 @@ final class NowPlayingMonitor: ObservableObject {
         let reader = HelperLines()
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let data = h.availableData
-            guard !data.isEmpty else { return }
+            // Empty means the helper is gone and the pipe is closed. A closed pipe counts as
+            // readable for ever, so this handler would be called again at once, without end:
+            // one core spinning per dead helper (0.6.10 and before). Stop listening.
+            guard !data.isEmpty else { h.readabilityHandler = nil; return }
             let lines = reader.feed(data)
             guard !lines.isEmpty else { return }
             onMain {

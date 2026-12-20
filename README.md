@@ -207,7 +207,7 @@ Sources/Nxtch/
   Settings.swift        the gear menu's settings, saved between launches
   Support.swift         timing, animation curves, logging, folders on disk
   Keyboard.swift        where V sits on your layout, the global shortcuts, ⌘V
-  MemoryWatchdog.swift  checks nxtch's own memory once a minute
+  MemoryWatchdog.swift  checks nxtch's own memory and cpu once a minute
   NotchWindow.swift     the panel and everything that moves it: mouse, drag, keyboard
   NotchModel.swift      the notch's measurements, its tabs, the state the views draw from
   NotchView.swift       notch shape, open/closed shells, tab bar

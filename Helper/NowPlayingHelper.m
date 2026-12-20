@@ -51,9 +51,13 @@ static uint64_t fnv(NSData *d) {
     return h;
 }
 
+/// A string or a number, or nothing. A live stream reports an infinite duration, and JSON has no
+/// way to write infinity or NaN: `NSJSONSerialization` throws on one, which killed the helper
+/// (0.6.10 and before). Such a number is left out, the same as a song that has none.
 static id str(NSDictionary *info, NSString *key) {
     id v = info[key];
-    return [v isKindOfClass:NSString.class] || [v isKindOfClass:NSNumber.class] ? v : nil;
+    if ([v isKindOfClass:NSNumber.class]) return isfinite([v doubleValue]) ? v : nil;
+    return [v isKindOfClass:NSString.class] ? v : nil;
 }
 
 /// Covers only from media players. Browsers send a video's thumbnail now and then: Firefox for
@@ -78,7 +82,9 @@ static id call(id obj, NSString *sel) {
 }
 
 static void emit(NSDictionary *o) {
-    NSData *j = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
+    NSData *j = nil;
+    @try { j = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil]; }
+    @catch (NSException *e) { return; }   // a value JSON cant hold: skip this report, dont die
     if (!j) return;
     NSString *s = [[NSString alloc] initWithData:j encoding:NSUTF8StringEncoding];
     if ([s isEqualToString:last]) return;

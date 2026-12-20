@@ -2,6 +2,11 @@
 
 newest first. every version is a git tag, so `git checkout v0.3.0` gets you that build.
 
+## unreleased
+
+- fixed: nxtch could sit at 100% of a core, or several, until you quit it. two bugs of mine, one on top of the other. a live stream reports an infinite duration, json has no way to write infinity, and the now-playing helper crashed trying. nxtch restarted it, as it should, but kept listening to the dead helper's closed pipe, and a closed pipe says "readable" for ever: one core spinning per crash. on my mac a chrome stream crashed the helper three times in six seconds and nxtch then used 300% for 16 minutes until i looked. the helper now leaves out a number json cant hold, and nxtch stops listening when a pipe closes. checked by killing the helper twice: 0.5% afterwards. the pipe half of this has been there since the helper was first written. it only ever showed when a helper died.
+- the watchdog that checks memory once a minute checks the processor too. nxtch uses about 1% of a core with audio playing, so half a core for five minutes in a row is logged as an error, and ten restarts nxtch. the bug above would have been caught in ten minutes instead of whenever someone noticed the fan.
+
 ## 0.6.10 - 2026-12-18
 
 a paused song stays on the card, and a log that remembers.
