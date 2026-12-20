@@ -62,8 +62,22 @@ enum CA {
 /// question is up, and the real taps wait for `done`. Already allowed, this takes a moment and
 /// shows nothing.
 enum AudioPermission {
+    /// macOS takes the question down by itself after 180 s without an answer, and the start
+    /// returns as if all were well. The next tap to start would then put the question up again
+    /// and wait for it on the main thread: measured in 0.6.10, the notch frozen for 90 s. So a
+    /// start that took that long is asked again, still off the main thread, until it's answered.
+    static let unanswered: TimeInterval = 150
+
     static func ask(done: @escaping @MainActor () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
+            while attempt() >= unanswered {}
+            onMain(done)
+        }
+    }
+
+    /// One start and stop of a throwaway tap. Returns how long it took, in seconds.
+    private static func attempt() -> TimeInterval {
+        do {
             let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
             desc.uuid = UUID()
             desc.name = "nxtch permission check"
@@ -93,8 +107,9 @@ enum AudioPermission {
                 if device != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(device) }
                 AudioHardwareDestroyProcessTap(tap)
             }
-            Log.audio.notice("permission check status=\(status, privacy: .public) ms=\(Int(Date().timeIntervalSince(began) * 1000), privacy: .public)")
-            onMain(done)
+            let took = Date().timeIntervalSince(began)
+            Log.audio.notice("permission check status=\(status, privacy: .public) ms=\(Int(took * 1000), privacy: .public)")
+            return took
         }
     }
 }

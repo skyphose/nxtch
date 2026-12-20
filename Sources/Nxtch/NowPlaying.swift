@@ -70,8 +70,9 @@ final class NowPlayingMonitor: ObservableObject {
 
     private var process: Process?
     /// The Perl helper, until it fails three times in a row within a minute of starting. Then
-    /// the osascript one, for the rest of this run.
+    /// the osascript one, with perl tried again every ten minutes.
     private var perlFailures = 0
+    private static let perlRetry: TimeInterval = 600
     private var usingPerl: Bool { perlFailures < 3 && Self.helperLibrary != nil }
     private static let helperLibrary: URL? = {
         guard let url = Bundle.main.privateFrameworksURL?.appendingPathComponent("NowPlayingHelper.dylib"),
@@ -164,7 +165,17 @@ final class NowPlayingMonitor: ObservableObject {
                     self.process = nil
                     if perl {
                         self.perlFailures = Date().timeIntervalSince(started) < 60 ? self.perlFailures + 1 : 0
-                        if !self.usingPerl { Log.audio.error("perl helper keeps failing: using osascript, without covers") }
+                        if !self.usingPerl {
+                            Log.audio.error("perl helper keeps failing: using osascript, without covers")
+                            // Not for good: whatever killed it (one odd stream, say) is likely gone
+                            // later. Ten minutes on it gets one more try, and one quick failure
+                            // sends it back here for another ten.
+                            after(Self.perlRetry) { [weak self] in
+                                guard let self, self.running, !self.usingPerl else { return }
+                                self.perlFailures = 2
+                                self.process?.terminate()   // its end starts the next helper: perl
+                            }
+                        }
                     }
                     // Restart, backing off if it keeps dying right away.
                     self.restartDelay = Date().timeIntervalSince(started) > 60 ? 2 : min(self.restartDelay * 2, 300)
