@@ -94,17 +94,94 @@ final class ClipboardImageTests: XCTestCase {
         XCTAssertFalse(ClipboardStore.isStoredImageName("notes.png"))
     }
 
-    /// An app that only takes PNG or TIFF still gets a stored JPEG, converted when it asks.
-    func testPromiseConvertsOnRequest() throws {
-        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
-                                                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        let jpeg = try XCTUnwrap(rep.representation(using: .jpeg, properties: [:]))
-        let promise = ImagePromise(jpeg)
-        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+    /// A pasteboard of the test's own: the real clipboard is never touched.
+    private func board(_ forms: [(String, Data)] = []) -> NSPasteboard {
+        let pb = NSPasteboard.withUniqueName()
+        addTeardownBlock { pb.releaseGlobally() }
+        pb.clearContents()
+        if !forms.isEmpty {
             let item = NSPasteboardItem()
-            promise.pasteboard(nil, item: item, provideDataForType: type)
-            let made = try XCTUnwrap(item.data(forType: type))
-            XCTAssertEqual(NSBitmapImageRep(data: made)?.pixelsWide, 8)
+            for (type, data) in forms { item.setData(data, forType: .init(type)) }
+            pb.writeObjects([item])
+        }
+        return pb
+    }
+
+    private func picture(_ w: Int, _ h: Int, as type: String, gray: Bool = false) throws -> Data {
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: gray ? CGColorSpaceCreateDeviceGray() : CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: (gray ? CGImageAlphaInfo.none : .noneSkipLast).rawValue))
+        ctx.setFillColor(gray: 0.5, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: w / 2 + 1, height: h))
+        let out = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(out, type as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        return out as Data
+    }
+
+    func testEachFormIsKeptAsCopied() throws {
+        for (type, ending) in [("public.png", "png"), ("public.jpeg", "jpg"), ("public.heic", "heic"), ("com.compuserve.gif", "gif")] {
+            let data = try picture(64, 48, as: type)
+            XCTAssertEqual(ClipboardStore.read(board([(type, data)])), .image(data, ending: ending), type)
+        }
+    }
+
+    /// macOS reads WebP but can't write it, so this is a ready-made 1 x 1 one.
+    func testWebP() throws {
+        let data = try XCTUnwrap(Data(base64Encoded: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"))
+        XCTAssertEqual(ClipboardStore.read(board([("org.webmproject.webp", data)])), .image(data, ending: "webp"))
+    }
+
+    func testTIFFAloneBecomesPNG() throws {
+        guard case .image(let data, "png") = ClipboardStore.read(board([("public.tiff", try picture(64, 48, as: "public.tiff"))])) else { return XCTFail() }
+        XCTAssertEqual(data.prefix(4), Data([0x89, 0x50, 0x4E, 0x47]))
+    }
+
+    /// What a browser does: a small JPEG beside a TIFF over the limit.
+    func testHugeTIFFDoesntHideTheJPEG() throws {
+        let jpeg = try picture(3000, 2400, as: "public.jpeg"), tiff = try picture(3000, 2400, as: "public.tiff")
+        XCTAssertGreaterThan(tiff.count, ClipboardStore.maxImageBytes)
+        XCTAssertEqual(ClipboardStore.read(board([("public.tiff", tiff), ("public.jpeg", jpeg)])), .image(jpeg, ending: "jpg"))
+        guard case .skippedImage = ClipboardStore.read(board([("public.tiff", tiff)])) else { return XCTFail() }
+    }
+
+    func testABrokenFormFallsThroughToAGoodOne() throws {
+        let jpeg = try picture(64, 48, as: "public.jpeg"), junk = Data(repeating: 7, count: 5000)
+        XCTAssertEqual(ClipboardStore.read(board([("public.png", junk), ("public.jpeg", jpeg)])), .image(jpeg, ending: "jpg"))
+        guard case .skippedImage = ClipboardStore.read(board([("public.jpeg", junk)])) else { return XCTFail() }
+    }
+
+    func testTooManyPixelsIsSkipped() throws {
+        let big = try picture(7100, 7100, as: "public.jpeg", gray: true)
+        XCTAssertLessThan(big.count, ClipboardStore.maxImageBytes)
+        guard case .skippedImage = ClipboardStore.read(board([("public.jpeg", big)])) else { return XCTFail() }
+    }
+
+    func testFilesTextAndNothing() throws {
+        let paths = ["/tmp/note with spaces.txt", "/tmp/caf\u{e9} \u{1F600} #1%.pdf", "/Applications"]
+        let pb = board()
+        pb.writeObjects(paths.map { URL(fileURLWithPath: $0) as NSURL })
+        guard case .files(let got) = ClipboardStore.read(pb) else { return XCTFail() }
+        XCTAssertEqual(got.map { URL(fileURLWithPath: $0) }, paths.map { URL(fileURLWithPath: $0) })
+        // Finder puts a file's icon beside its path: still a file.
+        let finder = board([("public.file-url", Data("file:///tmp/a.jpg".utf8)), ("public.tiff", try picture(16, 16, as: "public.tiff"))])
+        XCTAssertEqual(ClipboardStore.read(finder), .files(["/tmp/a.jpg"]))
+        let text = board(); text.setString("https://example.com/a.png", forType: .string)
+        XCTAssertEqual(ClipboardStore.read(text), .text("https://example.com/a.png"))
+        let blank = board(); blank.setString(" \n ", forType: .string)
+        XCTAssertEqual(ClipboardStore.read(blank), .nothing)
+        XCTAssertEqual(ClipboardStore.read(board()), .nothing)
+    }
+
+    /// Pasting back: the original bytes, and a PNG for an app that asks for one.
+    func testWritingBack() throws {
+        for (type, ending) in [("public.png", "png"), ("public.jpeg", "jpg"), ("public.heic", "heic"), ("com.compuserve.gif", "gif")] {
+            let data = try picture(64, 48, as: type), pb = board()
+            let promise = ClipboardStore.write(image: data, ending: ending, to: pb)
+            XCTAssertEqual(pb.data(forType: .init(type)), data, type)
+            XCTAssertEqual(NSBitmapImageRep(data: try XCTUnwrap(pb.data(forType: .png)))?.pixelsWide, 64, type)
+            XCTAssertNotNil(NSImage(pasteboard: pb), type)
+            XCTAssertEqual(promise == nil, ending == "png")
         }
     }
 }

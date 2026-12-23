@@ -140,7 +140,7 @@ press ⌃⌥V anywhere and type to search. ↑/↓ moves the selection, return p
 - a password copied from a browser extension or a terminal looks like any other text, so that still gets recorded. delete it, or pause recording first.
 - unpinned items are dropped after the time picked under clipboard history: 1 hour, 1 day, 1 week (the default), 2 weeks or 1 month. picking a shorter time drops the older ones right away.
 - things copied on your iphone (universal clipboard) arent recorded. untested.
-- text is capped at 50,000 characters. images over 20 MB or 50 megapixels are skipped. an image is kept in the form it was copied in (png, jpeg, heic, gif or webp), and pasted back that way, with png and tiff made on the spot for apps that only take those.
+- text is capped at 50,000 characters. images over 20 MB or 50 megapixels are skipped. an image is kept in the form it was copied in (png, jpeg, heic, gif or webp), and pasted back that way, with a png made on the spot for apps that dont take the original.
 - history lives in `~/Library/Application Support/nxtch/Clipboard`, readable by your user only and kept out of time machine.
 
 ## permissions
