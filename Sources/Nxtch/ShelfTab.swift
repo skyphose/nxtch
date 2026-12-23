@@ -79,14 +79,8 @@ private struct ShelfTile: View {
 
     var body: some View {
         VStack(spacing: 5) {
-            Group {
-                if let thumb = shelf.thumbnails[item.id] {
-                    Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit)
-                } else {
-                    Image(systemName: "doc").font(.system(size: 28))
-                }
-            }
-            .frame(width: 54, height: 54)
+            Image(nsImage: shelf.thumbnail(for: item)).resizable().aspectRatio(contentMode: .fit)
+                .frame(width: 54, height: 54)
             Text(item.name)
                 .font(.system(size: 10))
                 .lineLimit(2)
@@ -164,9 +158,11 @@ final class ShelfDragSourceView: NSView, NSDraggingSource {
         mouseDownEvent = nil
         dragged = shelf.group(of: item)
         let p = convert(down.locationInWindow, from: nil)
+        let plain = NSWorkspace.shared.icon(for: .data)
         let dragItems = dragged.enumerated().map { i, it in
             let d = NSDraggingItem(pasteboardWriter: it.url as NSURL)
-            let image = shelf.thumbnails[it.id] ?? NSWorkspace.shared.icon(forFile: it.path)
+            // The pile shows five at most: the rest share a plain icon instead of each reading its own.
+            let image = i < 5 ? shelf.thumbnail(for: it) : plain
             let o = CGFloat(min(i, 4)) * 6   // fan the pile out a little
             d.setDraggingFrame(NSRect(x: p.x - 24 + o, y: p.y - 24 + o, width: 48, height: 48), contents: image)
             return d

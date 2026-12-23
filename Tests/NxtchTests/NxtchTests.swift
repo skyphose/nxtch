@@ -76,6 +76,26 @@ final class ClipboardShortcutTests: XCTestCase {
     }
 }
 
+final class ClipboardFilesTests: XCTestCase {
+    private func copy(_ n: Int, pinned: Bool = false) -> ClipItem {
+        ClipItem(id: UUID(), kind: .files, paths: (0..<n).map { "/tmp/a/\($0).jpg" }, date: Date(), pinned: pinned)
+    }
+
+    /// Huge copies of files can't pile up: past the limit the oldest go, the newest never does.
+    func testPathsAreLimited() {
+        let limit = ClipboardStore.maxPaths, text = ClipItem(id: UUID(), kind: .text, text: "a", date: Date())
+        let items = [copy(limit / 2), text, copy(limit / 2), copy(1), copy(limit, pinned: true), text]
+        XCTAssertEqual(ClipboardStore.trimmed(items, now: Date()).kept, [items[0], items[1], items[2], items[4], items[5]])
+        let huge = copy(limit * 2)
+        XCTAssertEqual(ClipboardStore.trimmed([huge, copy(1)], now: Date()).kept, [huge])
+    }
+
+    func testPreview() {
+        XCTAssertEqual(copy(1).preview, "0.jpg")
+        XCTAssertEqual(copy(5000).preview, "5000 files: 0.jpg, 1.jpg, 2.jpg")
+    }
+}
+
 final class ClipboardImageTests: XCTestCase {
     /// The compact forms come before TIFF: a photo's TIFF is tens of MB, past the size limit.
     func testCompactFormsComeBeforeTIFF() {

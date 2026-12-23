@@ -31,7 +31,8 @@ final class MemoryWatchdog {
 
     /// nxtch starts around 16 MB and sits between 20 and 30 MB after days of use (measured on
     /// 0.6.8 and 0.6.9: 29.7 MB after a week, peaks of 32 to 44).
-    nonisolated static let warnBytes: UInt64 = 150 << 20
+    /// The warning was at 150 MB until a photo held in memory took nxtch to 90 without a word.
+    nonisolated static let warnBytes: UInt64 = 80 << 20
     nonisolated static let restartBytes: UInt64 = 400 << 20
     /// No restart this soon after launch, so a leak that fills up in seconds can't loop.
     nonisolated static let minUptime: TimeInterval = 10 * 60
@@ -67,7 +68,7 @@ final class MemoryWatchdog {
         guard let used = memoryFootprint() else { return }
         let mb = used >> 20
         switch Self.verdict(used, uptime: Date().timeIntervalSince(launched)) {
-        case .fine: return
+        case .fine: warned = false   // back to normal: the next time it grows is logged too
         case .warn:
             if !warned { warned = true; Log.memory.error("using \(mb, privacy: .public) MB, past the \(Self.warnBytes >> 20, privacy: .public) MB warning line") }
         case .restart:

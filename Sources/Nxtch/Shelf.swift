@@ -42,7 +42,10 @@ struct ShelfItem: Identifiable, Codable, Equatable {
 @MainActor
 final class ShelfStore: ObservableObject {
     @Published private(set) var items: [ShelfItem] = []
-    @Published private(set) var thumbnails: [UUID: NSImage] = [:]
+    /// Thumbnails for the tiles on screen and the last ones scrolled past. Made when a tile is
+    /// drawn, not when a file is dropped: until 0.6.11 every item's was made and kept, about
+    /// 60 MB for 1000 files, and thousands would have reached the memory watchdog's limit.
+    private let thumbnails: NSCache<NSUUID, NSImage> = { let c = NSCache<NSUUID, NSImage>(); c.countLimit = 100; return c }()
     /// Ticked tiles: each tile's circle, or the check mark button for all of them.
     @Published private(set) var selection: Set<UUID> = []
     /// The items being dragged out of the shelf (shows the Delete zone).
@@ -64,7 +67,6 @@ final class ShelfStore: ObservableObject {
         prune()
         // A list that won't load may still name the only copy of some dropped text: keep the files.
         if data == nil || saved != nil { sweep() }
-        items.forEach(makeThumbnail)
     }
 
     var isEmpty: Bool { items.isEmpty }
@@ -75,8 +77,10 @@ final class ShelfStore: ObservableObject {
         let item = ShelfItem(id: UUID(), path: url.path, owned: owned)
         items.append(item)
         Log.shelf.info("added owned=\(owned, privacy: .public) count=\(self.items.count, privacy: .public)")
-        makeThumbnail(item)
-        save()
+        // Saved at once when nxtch holds the only copy: a file missing from the saved list is swept
+        // away at the next launch. Files it only points to are saved once per burst: each save
+        // writes the whole list, and dropping 4000 files froze the notch for 10 s.
+        if owned { save() } else { saveSoon() }
     }
 
     func remove(_ gone: [ShelfItem]) { remove(gone, deleteFile: true) }
@@ -93,7 +97,7 @@ final class ShelfStore: ObservableObject {
     private func forget(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         items.removeAll { ids.contains($0.id) }
-        thumbnails = thumbnails.filter { !ids.contains($0.key) }
+        ids.forEach { thumbnails.removeObject(forKey: $0 as NSUUID) }
         selection.subtract(ids)
     }
 
@@ -275,17 +279,36 @@ final class ShelfStore: ObservableObject {
 
     // MARK: Internals
 
+    private var savePending = false
+    private func saveSoon() {
+        guard !savePending else { return }
+        savePending = true
+        after(0.2) { [weak self] in
+            guard let self, self.savePending else { return }
+            self.save()
+        }
+    }
+
     private func save() {
+        savePending = false
         if let data = try? JSONEncoder().encode(items) { UserDefaults.standard.set(data, forKey: "shelfItems") }
     }
 
-    private func makeThumbnail(_ item: ShelfItem) {
-        thumbnails[item.id] = NSWorkspace.shared.icon(forFile: item.path)
+    /// A tile's picture: the file's icon at once, replaced by a preview of it when that's ready.
+    func thumbnail(for item: ShelfItem) -> NSImage {
+        if let cached = thumbnails.object(forKey: item.id as NSUUID) { return cached }
+        let icon = NSWorkspace.shared.icon(forFile: item.path)
+        thumbnails.setObject(icon, forKey: item.id as NSUUID)
         let request = QLThumbnailGenerator.Request(fileAt: item.url, size: CGSize(width: 96, height: 96), scale: 2, representationTypes: .thumbnail)
         let id = item.id
-        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { rep, _ in
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] rep, _ in
             guard let image = rep?.nsImage else { return }
-            onMain { if self.thumbnails[id] != nil { self.thumbnails[id] = image } }
+            onMain {
+                guard let self, self.items.contains(where: { $0.id == id }) else { return }
+                self.objectWillChange.send()
+                self.thumbnails.setObject(image, forKey: id as NSUUID)
+            }
         }
+        return icon
     }
 }

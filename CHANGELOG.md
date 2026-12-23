@@ -7,6 +7,13 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
 - fixed: clipboard history missed most images copied from a browser. a copied photo comes in two forms, a small jpeg and the same picture as a huge tiff, and nxtch only looked for png and tiff. on my mac a 2160 x 3840 photo was a 0.4 MB jpeg and a 24.9 MB tiff: over the 20 MB limit, so nothing was recorded, and nothing said so. now nxtch takes png, jpeg, heic, gif or webp first and the tiff only when its all there is. the image is kept as it came (that photo is 0.4 MB on disk, where a png of it would be several MB) and pasted back as it came, with a png made when an app asks for one. checked with that photo.
 - an image that is skipped, for its size or because it cant be read, now leaves a line in the log. one form that cant be read no longer hides a good one beside it.
 - copying an image from history whose file has gone missing used to empty your clipboard. now what is on it stays.
+- a pass on memory that is held for no reason, after an image offered to other apps kept 25 MB in an early build of this version.
+  - the shelf made and kept a thumbnail for every file on it. now only for tiles that get drawn, and at most 100. 1000 files: 13 MB, from 72.
+  - the now-playing helper grew by about 1 KB for every look at whats playing, up to 2 MB an hour with a second player open. macos keeps that memory and there is no way to hand it back, so past 20 MB the helper ends and nxtch starts a fresh one. the song stays on the card.
+  - an image offered to other apps is let go once something else is copied.
+  - copies of thousands of files are limited to 20,000 paths in the history, oldest out first. pinned ones and the newest always stay.
+  - the memory watchdog warns at 80 MB, from 150, and again each time it happens.
+- dropping thousands of files on the shelf no longer freezes the notch. it saved the whole list once per file.
 
 ## 0.6.11 - 2026-12-20
 

@@ -11,6 +11,7 @@
 // (BSD-3-Clause, github.com/ungive/mediaremote-adapter). The code here is nxtch's own.
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
+#import <mach/mach.h>
 
 typedef void (*RegisterFn)(dispatch_queue_t);
 typedef void (*GetInfoFn)(dispatch_queue_t, void (^)(NSDictionary *));
@@ -41,6 +42,7 @@ static dispatch_source_t safety, watch, others;
 static NSMutableArray *observers;
 static NSString *artFor;   // the songs the cover retries are for
 static int artTries;
+static int ticks;         // 10 s checks spent past the size limit
 
 static void soon(void);
 
@@ -229,6 +231,21 @@ static void readAll(void) {
     });
 }
 
+/// This process's memory, the "footprint" Activity Monitor shows.
+static uint64_t footprint(void) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS ? info.phys_footprint : 0;
+}
+
+/// MediaRemote keeps about 1 KB for every read and never lets go of it (measured: still there
+/// long after the reads stop). With a second player open that is a read every 1.5 s, some 2 MB an
+/// hour. It can't be freed from here, so past this size the helper ends and nxtch starts a new
+/// one 2 s later, with the song staying on the card. It starts at about 5 MB.
+#ifndef NXTCH_MAX_FOOTPRINT
+#define NXTCH_MAX_FOOTPRINT (20ULL << 20)
+#endif
+
 /// Changes come in bursts; one read 200 ms after the first.
 static void soon(void) {
     if (due) return;
@@ -273,7 +290,12 @@ extern void nxtch_now_playing(void) {
         dispatch_resume(safety);
         watch = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
         dispatch_source_set_timer(watch, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), 10 * NSEC_PER_SEC, 2 * NSEC_PER_SEC);
-        dispatch_source_set_event_handler(watch, ^{ if (getppid() != parent) exit(0); });
+        dispatch_source_set_event_handler(watch, ^{
+            if (getppid() != parent) exit(0);
+            // Only once it has been past the limit for 2 minutes: one that starts out big can't
+            // restart over and over.
+            if (footprint() > NXTCH_MAX_FOOTPRINT && ++ticks > 12) exit(0);
+        });
         dispatch_resume(watch);
 
         CFRunLoopRun();
