@@ -7,7 +7,7 @@ struct ClipItem: Identifiable, Codable, Equatable {
     let id: UUID
     let kind: Kind
     var text: String?
-    var imageFile: String?      // file name inside the Clipboard folder
+    var imageFile: String?      // file name inside the Clipboard folder: "<UUID>.png", ".jpg", ...
     var paths: [String]?
     var sourceBundleID: String?
     var date: Date
@@ -65,6 +65,22 @@ final class ClipboardStore: ObservableObject {
     /// default it would drop what "1 Month" was meant to keep.
     var maxAge: TimeInterval = ClipboardKeep.saved.maxAge
     static let maxImageBytes = 20 * 1024 * 1024
+    /// The forms of an image nxtch takes from the clipboard, best first, and the file ending each
+    /// is kept under. A copied image usually comes in several: a photo from a browser is a 0.4 MB
+    /// JPEG and the same picture again as a 25 MB TIFF. Until 0.6.11 nxtch only looked for PNG
+    /// and TIFF, found the TIFF over its 20 MB limit, and recorded nothing. The compact form is
+    /// kept as it came. A TIFF, taken only when it's all there is, is saved as PNG.
+    nonisolated static let imageTypes: [(type: String, ending: String)] = [
+        ("public.png", "png"), ("public.jpeg", "jpg"), ("public.heic", "heic"),
+        ("com.compuserve.gif", "gif"), ("org.webmproject.webp", "webp"), ("public.tiff", "png"),
+    ]
+
+    /// Whether a name is one nxtch gives a stored image: a UUID and one of its own endings, so a
+    /// name from an edited history file can't point outside the Clipboard folder.
+    nonisolated static func isStoredImageName(_ name: String) -> Bool {
+        let ns = name as NSString
+        return imageTypes.contains { $0.ending == ns.pathExtension } && UUID(uuidString: ns.deletingPathExtension) != nil
+    }
     static let maxImagePixels = 50_000_000
     static let maxTextLength = 50_000
     /// Types password managers and similar tools put on items that must not be recorded.
@@ -88,6 +104,8 @@ final class ClipboardStore: ObservableObject {
     private var historyURL: URL { storage.appendingPathComponent("history.json") }
     private var lastChange = NSPasteboard.general.changeCount
     private var timer: Timer?
+    /// Kept alive while its image is the one on the clipboard.
+    private var imagePromise: ImagePromise?
     private let thumbnails: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 48; return c }()
 
     init() {
@@ -123,11 +141,9 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
-    /// Where a stored image lives. Only "<UUID>.png" is accepted, so a name can't point outside
-    /// the Clipboard folder.
+    /// Where a stored image lives. Only names nxtch makes itself are accepted.
     private func imageURL(_ name: String?) -> URL? {
-        guard let name, (name as NSString).pathExtension == "png",
-              UUID(uuidString: (name as NSString).deletingPathExtension) != nil else { return nil }
+        guard let name, Self.isStoredImageName(name) else { return nil }
         return storage.appendingPathComponent(name)
     }
 
@@ -152,7 +168,20 @@ final class ClipboardStore: ObservableObject {
         case .text: pb.setString(item.text ?? "", forType: .string)
         case .files: pb.writeObjects((item.paths ?? []).map { URL(fileURLWithPath: $0) as NSURL })
         case .image:
-            if let url = imageURL(item.imageFile), let data = try? Data(contentsOf: url) { pb.setData(data, forType: .png) }
+            guard let url = imageURL(item.imageFile), let data = try? Data(contentsOf: url),
+                  let type = Self.imageTypes.first(where: { $0.ending == url.pathExtension })?.type else { break }
+            if type == NSPasteboard.PasteboardType.png.rawValue {
+                pb.setData(data, forType: .png)
+            } else {
+                // The image as it was copied, plus PNG and TIFF for apps that only take those.
+                // Those two are made when an app asks, not now: the TIFF of a photo is 25 MB.
+                let promise = ImagePromise(data)
+                let entry = NSPasteboardItem()
+                entry.setData(data, forType: NSPasteboard.PasteboardType(type))
+                entry.setDataProvider(promise, forTypes: [.png, .tiff])
+                pb.writeObjects([entry])
+                imagePromise = promise
+            }
         }
         lastChange = pb.changeCount   // don't record our own write
         if let i = items.firstIndex(where: { $0.id == item.id }) {
@@ -235,18 +264,32 @@ final class ClipboardStore: ObservableObject {
 
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             insert(ClipItem(id: UUID(), kind: .files, paths: urls.map(\.path), sourceBundleID: source, date: Date()))
-        } else if types.contains(NSPasteboard.PasteboardType.png.rawValue) || types.contains(NSPasteboard.PasteboardType.tiff.rawValue) {
-            // Each read copies the image across processes, so read it once.
-            let pngData = pb.data(forType: .png)
-            guard let data = pngData ?? pb.data(forType: .tiff), data.count <= Self.maxImageBytes,
-                  let src = CGImageSourceCreateWithData(data as CFData, nil),
+        } else if let found = Self.imageTypes.first(where: { types.contains($0.type) }) {
+            // Each read copies the image across processes, so only forms that are present are
+            // read, best first, and the first one within the size limit is taken.
+            var taken: (data: Data, type: String, ending: String)?
+            for form in Self.imageTypes where types.contains(form.type) {
+                if let data = pb.data(forType: NSPasteboard.PasteboardType(form.type)), data.count <= Self.maxImageBytes {
+                    taken = (data, form.type, form.ending)
+                    break
+                }
+            }
+            guard let taken else {
+                Log.clipboard.notice("image skipped: over \(Self.maxImageBytes >> 20, privacy: .public) MB as \(found.type, privacy: .public)")
+                return
+            }
+            guard let src = CGImageSourceCreateWithData(taken.data as CFData, nil),
                   let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
                   let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
                   w > 0, h > 0, w <= Self.maxImagePixels / h,   // refuse decompression bombs before decoding (no w * h overflow)
-                  let png = pngData ?? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
-            else { return }
-            let name = UUID().uuidString + ".png"
-            guard pb.changeCount == lastChange, FileManager.default.createFile(atPath: storage.appendingPathComponent(name).path, contents: png,
+                  let stored = taken.type == NSPasteboard.PasteboardType.tiff.rawValue
+                      ? NSBitmapImageRep(data: taken.data)?.representation(using: .png, properties: [:]) : taken.data
+            else {
+                Log.clipboard.notice("image skipped: unreadable or too many pixels, as \(taken.type, privacy: .public)")
+                return
+            }
+            let name = UUID().uuidString + "." + taken.ending
+            guard pb.changeCount == lastChange, FileManager.default.createFile(atPath: storage.appendingPathComponent(name).path, contents: stored,
                                                  attributes: [.posixPermissions: 0o600]) else { return }
             insert(ClipItem(id: UUID(), kind: .image, imageFile: name, sourceBundleID: source, date: Date()))
         } else if let s = pb.string(forType: .string), !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -307,6 +350,18 @@ final class ClipboardStore: ObservableObject {
             try? data.write(to: url, options: .atomic)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         }
+    }
+}
+
+/// Hands an app the PNG or TIFF form of a stored image when it asks for one.
+final class ImagePromise: NSObject, NSPasteboardItemDataProvider {
+    private let data: Data
+    init(_ data: Data) { self.data = data }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        guard let rep = NSBitmapImageRep(data: data) else { return }
+        let made = type == .png ? rep.representation(using: .png, properties: [:]) : rep.tiffRepresentation
+        if let made { item.setData(made, forType: type) }
     }
 }
 

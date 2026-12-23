@@ -2,6 +2,11 @@
 
 newest first. every version is a git tag, so `git checkout v0.3.0` gets you that build.
 
+## unreleased
+
+- fixed: clipboard history missed most images copied from a browser. a copied photo comes in two forms, a small jpeg and the same picture as a huge tiff, and nxtch only looked for png and tiff. on my mac a 2160 x 3840 photo was a 0.4 MB jpeg and a 24.9 MB tiff: over the 20 MB limit, so nothing was recorded, and nothing said so. now nxtch takes png, jpeg, heic, gif or webp first and the tiff only when its all there is. the image is kept as it came (that photo is 0.4 MB on disk, where a png of it would be several MB) and pasted back as it came, with png and tiff made when an app asks for them. checked with that photo. not checked: pasting one back into an app that only takes tiff, beyond a unit test.
+- an image that is skipped for size now leaves a line in the log.
+
 ## 0.6.11 - 2026-12-20
 
 fixes nxtch using a whole core or more after its helper crashed.

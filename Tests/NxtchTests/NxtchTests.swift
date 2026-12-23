@@ -76,6 +76,39 @@ final class ClipboardShortcutTests: XCTestCase {
     }
 }
 
+final class ClipboardImageTests: XCTestCase {
+    /// The compact forms come before TIFF: a photo's TIFF is tens of MB, past the size limit.
+    func testCompactFormsComeBeforeTIFF() {
+        let order = ClipboardStore.imageTypes.map(\.type)
+        XCTAssertEqual(order.first, "public.png")
+        XCTAssertEqual(order.last, "public.tiff")
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "public.jpeg")), try XCTUnwrap(order.firstIndex(of: "public.tiff")))
+    }
+
+    func testStoredImageNames() {
+        let id = UUID().uuidString
+        for ending in ["png", "jpg", "heic", "gif", "webp"] { XCTAssertTrue(ClipboardStore.isStoredImageName("\(id).\(ending)")) }
+        XCTAssertFalse(ClipboardStore.isStoredImageName("\(id).tiff"))
+        XCTAssertFalse(ClipboardStore.isStoredImageName("\(id).sh"))
+        XCTAssertFalse(ClipboardStore.isStoredImageName("../\(id).png"))
+        XCTAssertFalse(ClipboardStore.isStoredImageName("notes.png"))
+    }
+
+    /// An app that only takes PNG or TIFF still gets a stored JPEG, converted when it asks.
+    func testPromiseConvertsOnRequest() throws {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let jpeg = try XCTUnwrap(rep.representation(using: .jpeg, properties: [:]))
+        let promise = ImagePromise(jpeg)
+        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+            let item = NSPasteboardItem()
+            promise.pasteboard(nil, item: item, provideDataForType: type)
+            let made = try XCTUnwrap(item.data(forType: type))
+            XCTAssertEqual(NSBitmapImageRep(data: made)?.pixelsWide, 8)
+        }
+    }
+}
+
 final class MemoryWatchdogTests: XCTestCase {
     func testVerdicts() {
         let w = MemoryWatchdog.self, hour: TimeInterval = 3600
