@@ -32,6 +32,16 @@ extension Timer {
     }
 }
 
+// MARK: Screen
+
+enum Screen {
+    /// The main display is asleep, or the Mac is locked.
+    static var offOrLocked: Bool {
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
+        return (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
+}
+
 // MARK: Animation
 
 extension Animation {

@@ -218,7 +218,13 @@ final class AppVolumeTap {
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
-    private let queue = DispatchQueue(label: "nxtch.tap", qos: .userInteractive)
+    /// Frames per callback, as Core Audio set it.
+    private(set) var bufferFrames: UInt32 = 0
+
+    /// A listen-only tap asks for this many frames at a time, about 45 ms. Core Audio's usual 512
+    /// wakes nxtch 90 times a second for a meter that is read 10 times. Volume taps keep the
+    /// usual size: for them a bigger buffer is a longer delay.
+    static let meterFrames: UInt32 = 2048
 
     init(processObjects: Set<AudioObjectID>, outputUID: String, passthrough: Bool, state: TapState) throws {
         self.processObjects = processObjects
@@ -265,8 +271,17 @@ final class AppVolumeTap {
         try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID), "Creating aggregate device")
 
         state.configure(sampleRate: CA.get(aggregateID, kAudioDevicePropertyNominalSampleRate, Float64(48000)) ?? 48000)
+        if tapOnly {   // only a request: if it's refused the tap works as before
+            var frames = Self.meterFrames
+            var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSize,
+                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            AudioObjectSetPropertyData(aggregateID, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
+        }
+        bufferFrames = CA.get(aggregateID, kAudioDevicePropertyBufferFrameSize, UInt32(0)) ?? 0
         let state = self.state, passthrough = self.passthrough
-        try check(AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, queue) { _, input, _, output, _ in
+        // No queue: the block runs right on Core Audio's thread, instead of waking a second one
+        // for every buffer. `render` never waits or allocates, so it may.
+        try check(AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, nil) { _, input, _, output, _ in
             AppVolumeTap.render(input: input, output: output, state: state, passthrough: passthrough)
         }, "Creating IO proc")
         try check(AudioDeviceStart(aggregateID, ioProcID), "Starting aggregate device")

@@ -167,6 +167,19 @@ final class NotchController {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.position() }
         }
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkHidden() }
+            }
+        }
+        for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+            DistributedNotificationCenter.default().addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkHidden() }
+            }
+        }
+        nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkHidden() }
+        }
         clipboard.requestClose = { [weak self] in self?.setOpen(false) }
         // A new keyboard layout can move the V key, so the shortcut is registered again.
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -220,8 +233,22 @@ final class NotchController {
         scopeWork = after(0.35) { [weak self] in self?.scopeWork = nil; self?.updateMeterScope() }
     }
 
+    /// Nobody can see the closed notch: the screen is off or locked, or a full-screen app covers
+    /// it. The meter's tap stops meanwhile. Volume taps go on, the sound still needs them.
+    private var notchHidden = false
+
+    /// Looks at how things are rather than trusting a notice, and the cursor check looks again
+    /// once a second while the notch is hidden, so a missed notice can't leave the meter off.
+    private func checkHidden() {
+        let hidden = !vm.isOpen && (Screen.offOrLocked || !panel.occlusionState.contains(.visible))
+        guard hidden != notchHidden else { return }
+        notchHidden = hidden
+        Log.notch.notice("notch \(hidden ? "hidden, meter paused" : "visible", privacy: .public)")
+        updateMeterScopeSoon()
+    }
+
     private func updateMeterScope() {
-        if !settings.showMeters {
+        if !settings.showMeters || notchHidden {
             model.meterScope = .none
         } else if vm.isOpen {
             model.meterScope = vm.tab == .media ? .all : .none
@@ -330,6 +357,7 @@ final class NotchController {
         let near = vm.isOpen || buttonDown || openWork != nil || hits(notchTriggerRect.insetBy(dx: -12, dy: -12), p)
         setPollInterval(near ? Self.fastPoll : Self.slowPoll)
         placeSensor()
+        if notchHidden { checkHidden() }
 
         if vm.isOpen {
             let overShape = hits(openShapeRect, p)
@@ -463,6 +491,7 @@ final class NotchController {
             vm.isOpen = open
         }
         setIgnoresMouse(!(open && hits(openShapeRect, NSEvent.mouseLocation)))
+        checkHidden()
         watchClicks(open)
         escape?.set(code: open ? kVK_Escape : nil)
         updateMeterScopeSoon()
