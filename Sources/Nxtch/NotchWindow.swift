@@ -139,6 +139,7 @@ final class NotchController {
             hotkey.set(settings.clipboardShortcut)
             appliedShortcut = settings.clipboardShortcut
         }
+        checkHidden()
         updateMeterScope()
     }
 
@@ -167,7 +168,8 @@ final class NotchController {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.position() }
         }
-        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.checkHidden() }
             }
@@ -237,10 +239,16 @@ final class NotchController {
     /// it. The meter's tap stops meanwhile. Volume taps go on, the sound still needs them.
     private var notchHidden = false
 
-    /// Looks at how things are rather than trusting a notice, and the cursor check looks again
-    /// once a second while the notch is hidden, so a missed notice can't leave the meter off.
+    /// Looks at how things are rather than trusting a notice, and the routine cursor check looks
+    /// again once a second, so a missed notice can't leave the meter off, or on.
     private func checkHidden() {
-        let hidden = !vm.isOpen && (Screen.offOrLocked || !panel.occlusionState.contains(.visible))
+        // Without "full screen" ticked the closed notch stays out of full-screen Spaces. Leaving
+        // that to the window's collection behavior isn't enough: macOS 27 shows it there anyway.
+        // It's see-through rather than taken down, so the clipboard shortcut can still open it.
+        let away = !vm.isOpen && !settings.showInFullScreen && NotchGeometry.current().map { Screen.inFullScreen($0.0) } == true
+        let alpha: CGFloat = away ? 0 : 1
+        if panel.alphaValue != alpha { panel.alphaValue = alpha }
+        let hidden = !vm.isOpen && (away || Screen.offOrLocked || !panel.occlusionState.contains(.visible))
         guard hidden != notchHidden else { return }
         notchHidden = hidden
         Log.notch.notice("notch \(hidden ? "hidden, meter paused" : "visible", privacy: .public)")
@@ -357,7 +365,7 @@ final class NotchController {
         let near = vm.isOpen || buttonDown || openWork != nil || hits(notchTriggerRect.insetBy(dx: -12, dy: -12), p)
         setPollInterval(near ? Self.fastPoll : Self.slowPoll)
         placeSensor()
-        if notchHidden { checkHidden() }
+        if notchHidden || pollInterval == Self.slowPoll { checkHidden() }
 
         if vm.isOpen {
             let overShape = hits(openShapeRect, p)

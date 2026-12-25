@@ -64,7 +64,7 @@ final class MeterClock {
         var loud = false
         for meter in live where meter.tick() { loud = true }
         ticks += 1
-        if debug, ticks % (loud ? 10 : 4) == 0 { Log.audio.info("meters=\(live.count, privacy: .public) sound=\(loud, privacy: .public)") }
+        if debug, ticks % (loud ? 10 : 4) == 0 { Log.audio.info("meters=\(live.count, privacy: .public) sound=\(loud, privacy: .public) frames=\(live.first?.state?.frames ?? 0, privacy: .public)") }
         silentTicks = loud ? 0 : silentTicks + 1
         if !loud, silentTicks > 10, interval == Self.active { schedule(Self.idle) }
         else if loud, interval == Self.idle { schedule(Self.active) }

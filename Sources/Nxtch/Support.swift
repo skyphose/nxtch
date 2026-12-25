@@ -40,6 +40,33 @@ enum Screen {
         if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
         return (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
+
+    /// `screen` is showing a full-screen app's Space. There is no public way to ask: a window's
+    /// occlusion state says "visible" there (seen on macOS 27.2). So this asks the window server,
+    /// about 0.05 ms a call. If a macOS update drops these calls the answer is just false.
+    static func inFullScreen(_ screen: NSScreen) -> Bool {
+        guard let connection, let copySpaces,
+              let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let displays = copySpaces(connection())?.takeRetainedValue() as? [[String: Any]] else { return false }
+        let uuid = CGDisplayCreateUUIDFromDisplayID(number).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String }
+        return showsFullScreen(displays, display: uuid)
+    }
+
+    /// A display is listed by its id, or as "Main" when all displays share one Space. Type 4 is
+    /// a full-screen Space, split view included.
+    static func showsFullScreen(_ displays: [[String: Any]], display: String?) -> Bool {
+        let mine = displays.first { $0["Display Identifier"] as? String == display }
+            ?? displays.first { $0["Display Identifier"] as? String == "Main" }
+        return (mine?["Current Space"] as? [String: Any])?["type"] as? Int == 4
+    }
+
+    private typealias Connection = @convention(c) () -> Int32
+    private typealias CopySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    private static let connection = symbol("CGSMainConnectionID").map { unsafeBitCast($0, to: Connection.self) }
+    private static let copySpaces = symbol("CGSCopyManagedDisplaySpaces").map { unsafeBitCast($0, to: CopySpaces.self) }
+    private static func symbol(_ name: String) -> UnsafeMutableRawPointer? {
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)
+    }
 }
 
 // MARK: Animation

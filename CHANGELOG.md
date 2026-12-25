@@ -15,6 +15,7 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
   - the memory watchdog warns at 80 MB, from 150, and again each time it happens.
 - lighter while music plays. measured with the notch closed and one app playing: nxtch went from 0.8% cpu to 0.3-0.5%, and from about 200 thread switches a second to about 95. the meter now takes sound 2048 frames at a time instead of 512, and handles it on core audio's own thread instead of waking a second one. volume sliders keep the small buffer, so they add no delay.
 - the closed notch's meter stops listening while nobody can see it: screen off, mac locked, or a full-screen app over the notch. volume changes keep working meanwhile.
+- fixed: macos 27 showed the closed notch over full-screen apps even with full screen off in the gear menu. now it stays out of them again. the clipboard shortcut still opens it there.
 - dropping thousands of files on the shelf no longer freezes the notch. it saved the whole list once per file.
 
 ## 0.6.11 - 2026-12-20

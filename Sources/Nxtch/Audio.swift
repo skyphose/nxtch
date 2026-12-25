@@ -154,6 +154,8 @@ final class TapState: @unchecked Sendable {
 
     // Audio thread only.
     var current: Float
+    /// Frames in the last callback. Written there, read only by the `-debugLevels` log.
+    var frames = 0
     var lp: (Float, Float, Float) = (0, 0, 0)
     var coeff: (Float, Float, Float) = (0.02, 0.08, 0.3)
     /// The limiter's own gain, 1 when idle, and how fast it climbs back to 1 per sample.
@@ -317,6 +319,7 @@ final class AppVolumeTap {
         }
         let frames = Int(first.mDataByteSize) / (MemoryLayout<Float>.size * fc)
         guard frames > 0 else { return }
+        state.frames = frames
 
         let start = passthrough ? 1 : state.current
         let target = passthrough ? 1 : state.target

@@ -556,3 +556,22 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertEqual(UpdateChecker.endpoint.absoluteString, "https://api.github.com/repos/skyphose/nxtch/releases/latest")
     }
 }
+
+final class FullScreenTests: XCTestCase {
+    private func display(_ id: String, _ type: Int) -> [String: Any] {
+        ["Display Identifier": id, "Current Space": ["type": type]]
+    }
+
+    func testOnlyTheNotchsOwnDisplayCounts() {
+        let tvIsFull = [display("mac", 0), display("tv", 4)]
+        XCTAssertFalse(Screen.showsFullScreen(tvIsFull, display: "mac"))
+        XCTAssertTrue(Screen.showsFullScreen([display("mac", 4), display("tv", 0)], display: "mac"))
+    }
+
+    func testSharedSpacesAndOddAnswers() {
+        XCTAssertTrue(Screen.showsFullScreen([display("Main", 4)], display: "mac"))
+        XCTAssertFalse(Screen.showsFullScreen([], display: "mac"))
+        XCTAssertFalse(Screen.showsFullScreen([["Display Identifier": "mac"]], display: "mac"))
+        XCTAssertFalse(Screen.showsFullScreen([display("tv", 4)], display: nil))
+    }
+}
