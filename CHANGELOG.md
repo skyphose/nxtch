@@ -2,8 +2,11 @@
 
 newest first. every version is a git tag, so `git checkout v0.3.0` gets you that build.
 
-## unreleased
+## 0.6.12 - 2026-12-24
 
+a security fix for clipboard history, copied photos are kept, and nxtch sleeps while you cant see it.
+
+- security: a password copied in a password manager could end up in clipboard history if you switched to another app within a second of copying, and the manager doesnt mark its copies as secret. 0.6.11 has this, and probably every version before it. now the app you switched away from counts too. if you use one of those, check your history for old ones.
 - fixed: clipboard history missed most images copied from a browser. a copied photo comes in two forms, a small jpeg and the same picture as a huge tiff, and nxtch only looked for png and tiff. on my mac a 2160 x 3840 photo was a 0.4 MB jpeg and a 24.9 MB tiff: over the 20 MB limit, so nothing was recorded, and nothing said so. now nxtch takes png, jpeg, heic, gif or webp first and the tiff only when its all there is. the image is kept as it came (that photo is 0.4 MB on disk, where a png of it would be several MB) and pasted back as it came, with a png made when an app asks for one. checked with that photo.
 - an image that is skipped, for its size or because it cant be read, now leaves a line in the log. one form that cant be read no longer hides a good one beside it.
 - copying an image from history whose file has gone missing used to empty your clipboard. now what is on it stays.
@@ -19,7 +22,6 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
 - changed: nxtch stays on the macbooks own display. with the lid shut it used to move to the external display as a pill. now it hides, and "external display when lid is shut" in the gear menu brings the pill back.
 - while its hidden, or the screen is off or locked, nxtch sleeps: no meter, one safety check every 5 seconds. clipboard history keeps recording in full screen and pauses while the screen is off or locked.
 - dropping thousands of files on the shelf no longer freezes the notch. it saved the whole list once per file.
-- security: a password copied in a password manager could end up in clipboard history if you switched to another app within a second of copying, and the manager doesnt mark its copies as secret. 0.6.11 has this, and probably every version before it. now the app you switched away from counts too. if you use one of those, check your history for old ones.
 - fixed: opening the media or clipboard tab with a long list changed the scroll bar while macos was still laying it out, hundreds of times per opening. no crash seen from it, but apple calls that undefined behavior.
 
 ## 0.6.11 - 2026-12-20
