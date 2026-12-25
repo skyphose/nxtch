@@ -568,6 +568,13 @@ final class FullScreenTests: XCTestCase {
         XCTAssertTrue(Screen.showsFullScreen([display("mac", 4), display("tv", 0)], display: "mac"))
     }
 
+    func testPeekStartsAtTheEdgeAndEndsBelowTheMenuBar() {
+        XCTAssertFalse(NotchController.peeks(already: false, below: 20, barHeight: 32))
+        XCTAssertTrue(NotchController.peeks(already: false, below: 0, barHeight: 32))
+        XCTAssertTrue(NotchController.peeks(already: true, below: 50, barHeight: 32))
+        XCTAssertFalse(NotchController.peeks(already: true, below: 90, barHeight: 32))
+    }
+
     func testSharedSpacesAndOddAnswers() {
         XCTAssertTrue(Screen.showsFullScreen([display("Main", 4)], display: "mac"))
         XCTAssertFalse(Screen.showsFullScreen([], display: "mac"))

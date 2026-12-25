@@ -15,9 +15,9 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
   - the memory watchdog warns at 80 MB, from 150, and again each time it happens.
 - lighter while music plays. measured with the notch closed and one app playing: nxtch went from about 200 thread switches a second to about 95. cpu is 0.3 to 0.8% depending on the moment, from 0.8% in the one run before, so no bigger claim there. the meter now takes sound 2048 frames at a time instead of 512, and handles it on core audio's own thread instead of waking a second one. volume sliders keep the small buffer, so they add no delay.
 - the closed notch's meter stops listening while nobody can see it. volume changes keep working meanwhile.
-- fixed: macos 27 showed the closed notch over full-screen apps even with full screen off in the gear menu. now it stays out of them again. hovering or dragging files to the notch does nothing there, the clipboard shortcut still opens it.
+- fixed: macos 27 showed the closed notch over full-screen apps even with full screen off in the gear menu. now it stays out of them again. push the pointer to the top edge and it comes in with the menu bar, ready to use, then leaves with the pointer. the clipboard shortcut still opens it too.
 - changed: nxtch stays on the macbooks own display. with the lid shut it used to move to the external display as a pill. now it hides, and "external display when lid is shut" in the gear menu brings the pill back.
-- while its hidden, or the screen is off or locked, nxtch sleeps: no meter, no pointer sensor, one safety check every 5 seconds. clipboard history keeps recording in full screen and pauses while the screen is off or locked.
+- while its hidden, or the screen is off or locked, nxtch sleeps: no meter, one safety check every 5 seconds. clipboard history keeps recording in full screen and pauses while the screen is off or locked.
 - dropping thousands of files on the shelf no longer freezes the notch. it saved the whole list once per file.
 
 ## 0.6.11 - 2026-12-20

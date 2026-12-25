@@ -122,8 +122,9 @@ final class NotchController {
     }
 
     private func applySettings() {
-        var b: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        if settings.showInFullScreen { b.insert(.fullScreenAuxiliary) }
+        // Allowed on full-screen Spaces always, since it comes in there with the menu bar.
+        // `checkHidden` keeps it out of sight the rest of the time.
+        let b: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         if panel.collectionBehavior != b {
             panel.collectionBehavior = b
             panel.orderFrontRegardless()
@@ -241,6 +242,29 @@ final class NotchController {
     /// Hidden for good reason, not just covered: nothing about the closed notch runs, the pointer
     /// check included. The clipboard shortcut still opens it.
     private var asleep = false
+    /// In a full-screen Space where the closed notch stays out of sight.
+    private var inFullScreen = false
+    /// The pointer went to the top edge in full screen, which is also what brings in the menu
+    /// bar. nxtch comes in with it, and leaves when the pointer does.
+    private var peeking = false
+    private var shown = true
+
+    /// Whether to peek, given how far the pointer is below the top edge. It starts at the very
+    /// edge and lasts until the pointer is well below the menu bar, so aiming at something in it
+    /// doesn't make nxtch flicker.
+    nonisolated static func peeks(already: Bool, below: CGFloat, barHeight: CGFloat) -> Bool {
+        below <= 2 || (already && below <= barHeight + 40)
+    }
+
+    private func updatePeek(_ p: NSPoint) {
+        let f = vm.geometry.screenFrame
+        let onScreen = p.x >= f.minX && p.x <= f.maxX
+        let peek = inFullScreen && (menuTracking && peeking
+            || onScreen && Self.peeks(already: peeking, below: f.maxY - p.y, barHeight: vm.geometry.notchSize.height))
+        guard peek != peeking else { return }
+        peeking = peek
+        checkHidden()
+    }
 
     /// Looks at how things are rather than trusting a notice, and the routine cursor check looks
     /// again (once a second awake, every 5 s asleep), so a missed notice can't leave it stuck.
@@ -248,13 +272,18 @@ final class NotchController {
         let screen = NotchGeometry.current()?.0
         // Leaving full screen to the window's collection behavior isn't enough: macOS 27 shows
         // the notch there anyway.
-        let fullScreen = !settings.showInFullScreen && screen.map(Screen.inFullScreen) == true
+        inFullScreen = !settings.showInFullScreen && screen.map(Screen.inFullScreen) == true
+        if !inFullScreen { peeking = false }
+        let fullScreen = inFullScreen && !peeking
         let elsewhere = !settings.showOnExternal && screen.map(Screen.isExternal) == true
         let dark = Screen.offOrLocked
         if dark, vm.isOpen { setOpen(false); return }   // comes back here once closed
         // See-through rather than taken down, so the clipboard shortcut can still show it.
-        let alpha: CGFloat = !vm.isOpen && (fullScreen || elsewhere) ? 0 : 1
-        if panel.alphaValue != alpha { panel.alphaValue = alpha }
+        let show = vm.isOpen || !(fullScreen || elsewhere)
+        if show != shown {
+            shown = show
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.15; panel.animator().alphaValue = show ? 1 : 0 }
+        }
         clipboard.paused = dark
 
         let sleeping = !vm.isOpen && (fullScreen || elsewhere || dark)
@@ -262,13 +291,16 @@ final class NotchController {
             asleep = sleeping
             if sleeping {
                 openWork?.cancel(); openWork = nil
-                sensor.orderOut(nil)
                 setPollInterval(Self.sleepPoll)
             } else {
-                sensor.orderFrontRegardless()
                 setPollInterval(Self.fastPoll)   // settles to the slow one by itself
             }
         }
+        // In full screen the sensor waits along the whole top edge. It costs nothing until the
+        // pointer gets there. Asleep for any other reason there is nothing to wait for.
+        placeSensor()
+        let sense = !sleeping || (inFullScreen && !elsewhere && !dark)
+        if sense != sensor.isVisible { if sense { sensor.orderFrontRegardless() } else { sensor.orderOut(nil) } }
         let hidden = sleeping || (!vm.isOpen && !panel.occlusionState.contains(.visible))
         guard hidden != notchHidden else { return }
         notchHidden = hidden
@@ -321,7 +353,8 @@ final class NotchController {
 
     /// The sensor covers the closed shape, so it follows the ears as they come and go.
     private func placeSensor() {
-        let r = closedShapeRect
+        let f = vm.geometry.screenFrame, h = vm.geometry.notchSize.height
+        let r = asleep && inFullScreen ? NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h) : closedShapeRect
         if sensor.frame != r { sensor.setFrame(r, display: false) }
     }
 
@@ -390,11 +423,16 @@ final class NotchController {
 
     private func trackMouse() {
         if notchHidden || pollInterval == Self.slowPoll { checkHidden() }
-        if asleep { setPollInterval(Self.sleepPoll); return }
         let p = NSEvent.mouseLocation
+        if inFullScreen { updatePeek(p) }
+        if asleep {
+            // Near the top edge in full screen it may be on its way there: keep looking.
+            setPollInterval(inFullScreen && hits(sensor.frame, p) ? Self.fastPoll : Self.sleepPoll)
+            return
+        }
         let buttonDown = mouseButtonDown
         updateDragState(buttonDown: buttonDown)
-        let near = vm.isOpen || buttonDown || openWork != nil || hits(notchTriggerRect.insetBy(dx: -12, dy: -12), p)
+        let near = vm.isOpen || peeking || buttonDown || openWork != nil || hits(notchTriggerRect.insetBy(dx: -12, dy: -12), p)
         setPollInterval(near ? Self.fastPoll : Self.slowPoll)
         placeSensor()
 
@@ -530,7 +568,8 @@ final class NotchController {
             vm.isOpen = open
         }
         setIgnoresMouse(!(open && hits(openShapeRect, NSEvent.mouseLocation)))
-        checkHidden()
+        // Closing somewhere it hides again: let the closing animation play first.
+        if open { checkHidden() } else { after(0.35) { [weak self] in self?.checkHidden() } }
         watchClicks(open)
         escape?.set(code: open ? kVK_Escape : nil)
         updateMeterScopeSoon()

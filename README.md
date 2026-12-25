@@ -165,9 +165,9 @@ with an ad hoc signature macos may ask again after every update. signing with yo
 - it only opens after you rest on the hardware notch, or when you drag something onto it.
 - only the visible black shape takes clicks. evreything around it passes through.
 - it takes keyboard focus only for clipboard search, and hands it back when it closes.
-- its hidden in full-screen apps unless you turn that on.
-- while its hidden, or the screen is off or locked, it sleeps: no meter, no pointer sensor, and one safety check every 5 seconds instead of one a second. volume changes keep working. clipboard history keeps recording in full screen, and pauses while the screen is off or locked.
-- the clipboard shortcut still opens it in full screen or with the lid shut. thats also the way to the gear menu there.
+- its hidden in full-screen apps unless you turn that on. push the pointer to the top edge and it comes in with the menu bar, works as usual, and leaves again after.
+- while its hidden, or the screen is off or locked, it sleeps: no meter, and one safety check every 5 seconds instead of one a second. volume changes keep working. clipboard history keeps recording in full screen, and pauses while the screen is off or locked.
+- the clipboard shortcut still opens it in full screen or with the lid shut. with the lid shut thats also the way to the gear menu.
 
 ## updates
 
