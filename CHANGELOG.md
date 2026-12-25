@@ -13,7 +13,7 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
   - an image offered to other apps is let go once something else is copied.
   - copies of thousands of files are limited to 20,000 paths in the history, oldest out first. pinned ones and the newest always stay.
   - the memory watchdog warns at 80 MB, from 150, and again each time it happens.
-- lighter while music plays. measured with the notch closed and one app playing: nxtch went from 0.8% cpu to 0.3-0.5%, and from about 200 thread switches a second to about 95. the meter now takes sound 2048 frames at a time instead of 512, and handles it on core audio's own thread instead of waking a second one. volume sliders keep the small buffer, so they add no delay.
+- lighter while music plays. measured with the notch closed and one app playing: nxtch went from about 200 thread switches a second to about 95. cpu is 0.3 to 0.8% depending on the moment, from 0.8% in the one run before, so no bigger claim there. the meter now takes sound 2048 frames at a time instead of 512, and handles it on core audio's own thread instead of waking a second one. volume sliders keep the small buffer, so they add no delay.
 - the closed notch's meter stops listening while nobody can see it. volume changes keep working meanwhile.
 - fixed: macos 27 showed the closed notch over full-screen apps even with full screen off in the gear menu. now it stays out of them again. hovering or dragging files to the notch does nothing there, the clipboard shortcut still opens it.
 - changed: nxtch stays on the macbooks own display. with the lid shut it used to move to the external display as a pill. now it hides, and "external display when lid is shut" in the gear menu brings the pill back.
