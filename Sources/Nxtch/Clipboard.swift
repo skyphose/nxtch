@@ -128,7 +128,21 @@ final class ClipboardStore: ObservableObject {
             MainActor.assumeIsolated { if let id { self?.activated.insert(id) } }
         }
         // Once a second: a changeCount read is cheap, and the wakeup is what costs.
+        watch()
+    }
+
+    private func watch() {
         timer = .repeating(1, tolerance: 0.5) { [weak self] in self?.poll() }
+    }
+
+    /// True while the screen is off or the Mac is locked, when nobody can copy anything. The
+    /// first look after it catches whatever is on the clipboard by then.
+    var paused = false {
+        didSet {
+            guard paused != oldValue else { return }
+            timer?.invalidate(); timer = nil
+            if !paused { poll(); watch() }
+        }
     }
 
     /// Pinned first, then newest first, filtered by the search query.

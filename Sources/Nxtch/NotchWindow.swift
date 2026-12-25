@@ -147,7 +147,7 @@ final class NotchController {
     private func observeSystem() {
         let nc = NotificationCenter.default
         nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.position() }
+            MainActor.assumeIsolated { self?.position(); self?.checkHiddenTwice() }
         }
         // Keep the panel open while one of its menus (settings, context menus) is showing.
         nc.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
@@ -166,17 +166,17 @@ final class NotchController {
         }
         // Displays can come back from sleep rearranged without a screen-change notice.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.position() }
+            MainActor.assumeIsolated { self?.position(); self?.checkHiddenTwice() }
         }
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
                      NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkHidden() }
+                MainActor.assumeIsolated { self?.checkHiddenTwice() }
             }
         }
         for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
             DistributedNotificationCenter.default().addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkHidden() }
+                MainActor.assumeIsolated { self?.checkHiddenTwice() }
             }
         }
         nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [weak self] _ in
@@ -235,24 +235,52 @@ final class NotchController {
         scopeWork = after(0.35) { [weak self] in self?.scopeWork = nil; self?.updateMeterScope() }
     }
 
-    /// Nobody can see the closed notch: the screen is off or locked, or a full-screen app covers
-    /// it. The meter's tap stops meanwhile. Volume taps go on, the sound still needs them.
+    /// Nobody can see the closed notch, so its meter's tap stops. Volume taps go on, the sound
+    /// still needs them.
     private var notchHidden = false
+    /// Hidden for good reason, not just covered: nothing about the closed notch runs, the pointer
+    /// check included. The clipboard shortcut still opens it.
+    private var asleep = false
 
     /// Looks at how things are rather than trusting a notice, and the routine cursor check looks
-    /// again once a second, so a missed notice can't leave the meter off, or on.
+    /// again (once a second awake, every 5 s asleep), so a missed notice can't leave it stuck.
     private func checkHidden() {
-        // Without "full screen" ticked the closed notch stays out of full-screen Spaces. Leaving
-        // that to the window's collection behavior isn't enough: macOS 27 shows it there anyway.
-        // It's see-through rather than taken down, so the clipboard shortcut can still open it.
-        let away = !vm.isOpen && !settings.showInFullScreen && NotchGeometry.current().map { Screen.inFullScreen($0.0) } == true
-        let alpha: CGFloat = away ? 0 : 1
+        let screen = NotchGeometry.current()?.0
+        // Leaving full screen to the window's collection behavior isn't enough: macOS 27 shows
+        // the notch there anyway.
+        let fullScreen = !settings.showInFullScreen && screen.map(Screen.inFullScreen) == true
+        let elsewhere = !settings.showOnExternal && screen.map(Screen.isExternal) == true
+        let dark = Screen.offOrLocked
+        if dark, vm.isOpen { setOpen(false); return }   // comes back here once closed
+        // See-through rather than taken down, so the clipboard shortcut can still show it.
+        let alpha: CGFloat = !vm.isOpen && (fullScreen || elsewhere) ? 0 : 1
         if panel.alphaValue != alpha { panel.alphaValue = alpha }
-        let hidden = !vm.isOpen && (away || Screen.offOrLocked || !panel.occlusionState.contains(.visible))
+        clipboard.paused = dark
+
+        let sleeping = !vm.isOpen && (fullScreen || elsewhere || dark)
+        if sleeping != asleep {
+            asleep = sleeping
+            if sleeping {
+                openWork?.cancel(); openWork = nil
+                sensor.orderOut(nil)
+                setPollInterval(Self.sleepPoll)
+            } else {
+                sensor.orderFrontRegardless()
+                setPollInterval(Self.fastPoll)   // settles to the slow one by itself
+            }
+        }
+        let hidden = sleeping || (!vm.isOpen && !panel.occlusionState.contains(.visible))
         guard hidden != notchHidden else { return }
         notchHidden = hidden
-        Log.notch.notice("notch \(hidden ? "hidden, meter paused" : "visible", privacy: .public)")
+        let why = fullScreen ? "full screen" : elsewhere ? "external display" : dark ? "screen off or locked" : "covered"
+        Log.notch.notice("notch \(hidden ? "hidden: " + why : "visible", privacy: .public)")
         updateMeterScopeSoon()
+    }
+
+    /// The screen, the lock or the Space changed. Some answers settle a moment after the notice.
+    private func checkHiddenTwice() {
+        checkHidden()
+        after(0.7) { [weak self] in self?.checkHidden() }
     }
 
     private func updateMeterScope() {
@@ -349,23 +377,26 @@ final class NotchController {
     /// buttons, and for a hover the sensor misses (macOS sends it nothing while a menu is open).
     private static let fastPoll: TimeInterval = 0.1
     private static let slowPoll: TimeInterval = 1
+    /// While asleep: only there in case the notice that should wake it never came.
+    private static let sleepPoll: TimeInterval = 5
     private var pollInterval: TimeInterval = 0
 
     private func setPollInterval(_ interval: TimeInterval) {
         guard interval != pollInterval else { return }
         pollInterval = interval
         pollTimer?.invalidate()
-        pollTimer = .repeating(interval, tolerance: interval == Self.slowPoll ? 0.5 : 0.03) { [weak self] in self?.trackMouse() }
+        pollTimer = .repeating(interval, tolerance: interval == Self.fastPoll ? 0.03 : interval / 2) { [weak self] in self?.trackMouse() }
     }
 
     private func trackMouse() {
+        if notchHidden || pollInterval == Self.slowPoll { checkHidden() }
+        if asleep { setPollInterval(Self.sleepPoll); return }
         let p = NSEvent.mouseLocation
         let buttonDown = mouseButtonDown
         updateDragState(buttonDown: buttonDown)
         let near = vm.isOpen || buttonDown || openWork != nil || hits(notchTriggerRect.insetBy(dx: -12, dy: -12), p)
         setPollInterval(near ? Self.fastPoll : Self.slowPoll)
         placeSensor()
-        if notchHidden || pollInterval == Self.slowPoll { checkHidden() }
 
         if vm.isOpen {
             let overShape = hits(openShapeRect, p)

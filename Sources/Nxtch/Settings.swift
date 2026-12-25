@@ -15,6 +15,9 @@ final class AppSettings: ObservableObject {
     @Published var showMeters: Bool { didSet { d.set(showMeters, forKey: "showMeters"); onChange?() } }
     /// Appear on full-screen Spaces. Off by default so it never covers full-screen content.
     @Published var showInFullScreen: Bool { didSet { d.set(showInFullScreen, forKey: "showInFullScreen"); onChange?() } }
+    /// With the lid shut, move to the external display as a small pill. Off by default: nxtch
+    /// belongs on the MacBook's own display, and sleeps while that one is away.
+    @Published var showOnExternal: Bool { didSet { d.set(showOnExternal, forKey: "showOnExternal"); onChange?() } }
     @Published var clipboardKeep: ClipboardKeep {
         didSet { d.set(clipboardKeep.rawValue, forKey: "clipboardKeep"); onChange?() }
     }
@@ -32,10 +35,11 @@ final class AppSettings: ObservableObject {
     }
 
     init() {
-        d.register(defaults: ["showEars": true, "showMeters": true, "showInFullScreen": false, "clipboardEnabled": true])
+        d.register(defaults: ["showEars": true, "showMeters": true, "showInFullScreen": false, "showOnExternal": false, "clipboardEnabled": true])
         showEars = d.bool(forKey: "showEars")
         showMeters = d.bool(forKey: "showMeters")
         showInFullScreen = d.bool(forKey: "showInFullScreen")
+        showOnExternal = d.bool(forKey: "showOnExternal")
         clipboardKeep = .saved
         clipboardShortcut = ClipboardShortcut(rawValue: d.string(forKey: "clipboardShortcut") ?? "") ?? .controlOptionV
         launchAtLogin = SMAppService.mainApp.status == .enabled

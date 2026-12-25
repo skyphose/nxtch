@@ -41,12 +41,19 @@ enum Screen {
         return (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
+    static func isExternal(_ screen: NSScreen) -> Bool {
+        id(screen).map { CGDisplayIsBuiltin($0) == 0 } ?? false
+    }
+
+    private static func id(_ screen: NSScreen) -> CGDirectDisplayID? {
+        screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
     /// `screen` is showing a full-screen app's Space. There is no public way to ask: a window's
     /// occlusion state says "visible" there (seen on macOS 27.2). So this asks the window server,
     /// about 0.05 ms a call. If a macOS update drops these calls the answer is just false.
     static func inFullScreen(_ screen: NSScreen) -> Bool {
-        guard let connection, let copySpaces,
-              let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+        guard let connection, let copySpaces, let number = id(screen),
               let displays = copySpaces(connection())?.takeRetainedValue() as? [[String: Any]] else { return false }
         let uuid = CGDisplayCreateUUIDFromDisplayID(number).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String }
         return showsFullScreen(displays, display: uuid)

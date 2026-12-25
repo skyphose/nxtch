@@ -12,11 +12,12 @@ struct NotchGeometry: Equatable {
     /// A "fake notch" for displays without one.
     static let fallbackNotch = CGSize(width: 200, height: 32)
 
-    /// The screen with a notch. Without one (a desktop Mac, or a laptop with its lid shut), the
+    /// The MacBook's own screen. Without one (a desktop Mac, or a laptop with its lid shut), the
     /// screen that holds the menu bar. Not `NSScreen.main`: that one follows keyboard focus, so
     /// with two displays the notch would be worked out for whichever was last clicked.
     static func current() -> (NSScreen, NotchGeometry)? {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.screens.first else { return nil }
+        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
+                ?? NSScreen.screens.first(where: { !Screen.isExternal($0) }) ?? NSScreen.screens.first else { return nil }
         var size = fallbackNotch
         if screen.safeAreaInsets.top > 0 {
             size.height = screen.safeAreaInsets.top

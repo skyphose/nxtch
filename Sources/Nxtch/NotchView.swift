@@ -176,6 +176,7 @@ private struct OpenContent: View {
                     Toggle("Activity Beside Notch", isOn: $settings.showEars)
                     Toggle("Level Meters", isOn: $settings.showMeters)
                     Toggle("Full Screen", isOn: $settings.showInFullScreen)
+                    Toggle("External Display When Lid Is Shut", isOn: $settings.showOnExternal)
                     Picker("Clipboard History", selection: $settings.clipboardKeep) {
                         ForEach(ClipboardKeep.allCases) { Text($0.title).tag($0) }
                     }

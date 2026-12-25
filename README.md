@@ -19,13 +19,13 @@ all four live in one app: a 0.8 MB binary, one process and a 4 MB helper for now
 
 - macos 14.2 or later. process taps arrived in 14.2. ive only run it on macos 27.2, on one m-series macbook pro. 14.2 is the floor on paper, not something i tested.
 - a macbook with a notch, which also means apple silicon. theres no intel build.
-- with the lid shut on an external display, nxtch falls back to a small pill at the top center, as tall as the menu bar. untested on a real one. i checked the layout at four pretend notch sizes on mine.
+- it lives on the macbooks own display. with the lid shut it hides and sleeps, unless you turn on "external display when lid is shut" in the gear menu: then its a small pill at the top center, as tall as the menu bar. untested on a real one. i checked the layout at four pretend notch sizes on mine.
 
 ## who its not for
 
 - you want album art for browser videos. covers come from media players only. a browser keeps its icon.
 - you want widgets: calendar, weather, battery, a camera mirror. boring.notch has those.
-- you live on an external display. nxtch sits on the notch screen only.
+- you live on an external display. nxtch sits on the notch screen, and moves to an external one only with the lid shut and the setting on.
 - you need rich text out of your clipboard history. it keeps plain text, images and file reefrences.
 - you copy passwords out of a browser extension or a terminal. those look like any other text, so they sit in the clipboard history for as long as you set it to keep things (a week unless you change it, a month at most) unless you delete them.
 - you dont want an app that leans on private api. now playing uses apple's `MediaRemote` framework through apple's own `perl` and `osascript`, and a future macos can break it.
@@ -95,7 +95,7 @@ ad hoc has a cost beyond the nagging: you get used to re-approving audio and acc
 | open | rest the pointer on the notch or the icons beside it, drag something onto it, or press ⌃⌥V |
 | close | move away, press esc, or click somewhere else |
 | tabs | icons left of the notch: media, shelf, clipboard. or swipe sideways with two fingers |
-| settings | gear right of the notch: launch at login, activity beside notch, level meters, full screen, clipboard history (off, or keep for 1 hour up to 1 month), clipboard shortcut, check for updates (opens about), about, quit |
+| settings | gear right of the notch: launch at login, activity beside notch, level meters, full screen, external display when lid is shut, clipboard history (off, or keep for 1 hour up to 1 month), clipboard shortcut, check for updates (opens about), about, quit |
 
 ### media
 
@@ -166,6 +166,8 @@ with an ad hoc signature macos may ask again after every update. signing with yo
 - only the visible black shape takes clicks. evreything around it passes through.
 - it takes keyboard focus only for clipboard search, and hands it back when it closes.
 - its hidden in full-screen apps unless you turn that on.
+- while its hidden, or the screen is off or locked, it sleeps: no meter, no pointer sensor, and one safety check every 5 seconds instead of one a second. volume changes keep working. clipboard history keeps recording in full screen, and pauses while the screen is off or locked.
+- the clipboard shortcut still opens it in full screen or with the lid shut. thats also the way to the gear menu there.
 
 ## updates
 
