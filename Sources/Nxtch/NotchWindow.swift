@@ -294,6 +294,9 @@ final class NotchController {
                 setPollInterval(Self.sleepPoll)
             } else {
                 setPollInterval(Self.fastPoll)   // settles to the slow one by itself
+                // Drags made while asleep weren't followed. Without this a plain click would look
+                // like one of them and open the shelf.
+                dragBaseline = NSPasteboard(name: .drag).changeCount
             }
         }
         // In full screen the sensor waits along the whole top edge. It costs nothing until the

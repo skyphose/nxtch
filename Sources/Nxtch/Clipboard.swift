@@ -104,8 +104,7 @@ final class ClipboardStore: ObservableObject {
     ]
 
     private let storage = AppFiles.dir("Clipboard")
-    /// Bundle ids of apps that came to the front since the last poll.
-    private var activated: Set<String> = []
+    private var fronts = FrontApps(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     private var historyURL: URL { storage.appendingPathComponent("history.json") }
     private var lastChange = NSPasteboard.general.changeCount
     private var timer: Timer?
@@ -125,7 +124,7 @@ final class ClipboardStore: ObservableObject {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                           object: nil, queue: .main) { [weak self] note in
             let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
-            MainActor.assumeIsolated { if let id { self?.activated.insert(id) } }
+            MainActor.assumeIsolated { self?.fronts.activated(id) }
         }
         // Once a second: a changeCount read is cheap, and the wakeup is what costs.
         watch()
@@ -170,7 +169,8 @@ final class ClipboardStore: ObservableObject {
     func thumbnail(for item: ClipItem) -> NSImage? {
         guard let name = item.imageFile, let url = imageURL(name) else { return nil }
         if let cached = thumbnails.object(forKey: name as NSString) { return cached }
-        let opts = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 96] as CFDictionary
+        let opts = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,   // a phone photo upright
+                    kCGImageSourceThumbnailMaxPixelSize: 96] as CFDictionary
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts) else { return nil }
         let img = NSImage(cgImage: cg, size: .zero)
@@ -264,8 +264,7 @@ final class ClipboardStore: ObservableObject {
 
     private func poll() {
         let pb = NSPasteboard.general
-        let recent = activated
-        activated = []
+        let recent = fronts.sinceLastLook()
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
         imagePromise = nil   // something else was copied: the image nxtch offered is no longer asked for
@@ -397,6 +396,26 @@ final class ClipboardStore: ObservableObject {
             try? data.write(to: url, options: .atomic)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         }
+    }
+}
+
+/// Every app that was in front at any point since the last look, the one already there at that
+/// look included. Until 0.6.11 that one was left out: a copy in a password manager followed by a
+/// switch to another app within the second counted as the other app's.
+struct FrontApps {
+    private var current: String?
+    private var seen: Set<String>
+
+    init(_ current: String?) { self.current = current; seen = current.map { [$0] } ?? [] }
+
+    mutating func activated(_ id: String?) {
+        current = id
+        if let id { seen.insert(id) }
+    }
+
+    mutating func sinceLastLook() -> Set<String> {
+        defer { seen = current.map { [$0] } ?? [] }
+        return seen
     }
 }
 

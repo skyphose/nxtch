@@ -19,6 +19,9 @@ newest first. every version is a git tag, so `git checkout v0.3.0` gets you that
 - changed: nxtch stays on the macbooks own display. with the lid shut it used to move to the external display as a pill. now it hides, and "external display when lid is shut" in the gear menu brings the pill back.
 - while its hidden, or the screen is off or locked, nxtch sleeps: no meter, one safety check every 5 seconds. clipboard history keeps recording in full screen and pauses while the screen is off or locked.
 - dropping thousands of files on the shelf no longer freezes the notch. it saved the whole list once per file.
+- security: a password copied in a password manager could end up in clipboard history if you switched to another app within a second of copying, and the manager doesnt mark its copies as secret. every version so far had this. now the app you switched away from counts too. if you use one of those, check your history for old ones.
+- fixed: a photo with its rotation stored on the side, like most from a phone, showed sideways in clipboard history.
+- fixed: opening the media or clipboard tab with a long list changed the scroll bar while macos was still laying it out, hundreds of times per opening. no crash seen from it, but apple calls that undefined behavior.
 
 ## 0.6.11 - 2026-12-20
 

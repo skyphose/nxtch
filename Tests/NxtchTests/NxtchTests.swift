@@ -582,3 +582,19 @@ final class FullScreenTests: XCTestCase {
         XCTAssertFalse(Screen.showsFullScreen([display("tv", 4)], display: nil))
     }
 }
+
+final class FrontAppsTests: XCTestCase {
+    func testTheAppAlreadyInFrontCounts() {
+        var fronts = FrontApps("passwords")
+        XCTAssertEqual(fronts.sinceLastLook(), ["passwords"])
+        fronts.activated("safari")   // copied in passwords, then switched, all before the next look
+        XCTAssertEqual(fronts.sinceLastLook(), ["passwords", "safari"])
+        XCTAssertEqual(fronts.sinceLastLook(), ["safari"])
+    }
+
+    func testAnAppInFrontBrieflyCounts() {
+        var fronts = FrontApps(nil)
+        fronts.activated("passwords"); fronts.activated(nil); fronts.activated("safari")
+        XCTAssertEqual(fronts.sinceLastLook(), ["passwords", "safari"])
+    }
+}

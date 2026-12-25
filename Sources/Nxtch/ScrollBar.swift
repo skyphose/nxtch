@@ -26,10 +26,10 @@ import SwiftUI
         sv.documentView?.postsFrameChangedNotifications = true
         observers = [
             NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: sv.contentView, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.update() }
+                MainActor.assumeIsolated { self?.updateSoon() }
             },
             NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: sv.documentView, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.update() }
+                MainActor.assumeIsolated { self?.updateSoon() }
             },
         ]
         update()
@@ -40,8 +40,18 @@ import SwiftUI
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         scrollView = nil
-        hovering = false   // closed under the pointer: the next opening starts unlit
-        dragStart = nil
+        // Closed under the pointer: the next opening starts unlit. Setting a published value
+        // counts as a change even when it's the same, so only when there is something to undo.
+        if hovering || dragStart != nil { onMain { [weak self] in self?.hovering = false; self?.dragStart = nil } }
+    }
+
+    /// The notices come while SwiftUI is laying out the list, often several per frame. Changing
+    /// published values right then is undefined behavior, so it waits for the layout to end.
+    private var updatePending = false
+    private func updateSoon() {
+        guard !updatePending else { return }
+        updatePending = true
+        onMain { [weak self] in self?.updatePending = false; self?.update() }
     }
 
     private func update() {
